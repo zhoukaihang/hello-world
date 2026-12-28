@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <path id="tile" d="M512 100H377C281 100 233 106 189 139Q159 161 139 189C106 233 100 281 100 377V647C100 743 106 791 139 835Q159 863 189 885C233 918 281 924 377 924H647C743 924 791 918 835 885Q863 863 885 835C918 791 924 743 924 647V377C924 281 918 233 885 189Q863 161 835 139C791 106 743 100 647 100Z"/>
+    <linearGradient id="rose" x1=".31" y1="0" x2=".65" y2="1">
+      <stop stop-color="#ff807c"/>
+      <stop offset=".28" stop-color="#ff5873"/>
+      <stop offset=".72" stop-color="#ef2863"/>
+      <stop offset="1" stop-color="#c71b58"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".07" cy="0" r=".86">
+      <stop stop-color="#ffbc87" stop-opacity=".56"/>
+      <stop offset=".72" stop-color="#ff9569" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#ff7b80" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x1=".4" y1="0" x2=".6" y2="1">
+      <stop stop-color="#fff" stop-opacity=".76"/>
+      <stop offset=".35" stop-color="#fff" stop-opacity=".09"/>
+      <stop offset=".72" stop-color="#780b2b" stop-opacity=".05"/>
+      <stop offset="1" stop-color="#760132" stop-opacity=".48"/>
+    </linearGradient>
+    <filter id="soft" x="-.4" y="-.4" width="1.8" height="1.8"><feGaussianBlur stdDeviation="20"/></filter>
+    <filter id="close" x="-.4" y="-.4" width="1.8" height="1.8"><feGaussianBlur stdDeviation="5"/></filter>
+    <!-- Cadence's audio-lines logo, from icons.svg (Lucide). -->
+    <g id="logo" transform="translate(198.8 198.8) scale(26.1)" fill="none" stroke-width="2.42" stroke-linecap="round">
+      <path d="M2 10v3 M6 6v11 M10 3v18 M14 8v7 M18 5v13 M22 10v3"/>
+    </g>
+  </defs>
+  <use xlink:href="#tile" transform="translate(0 19)" fill="#331026" opacity=".25" filter="url(#soft)"/>
+  <use xlink:href="#tile" transform="translate(0 6)" fill="#33061d" opacity=".2" filter="url(#close)"/>
+  <use xlink:href="#tile" fill="url(#rose)"/>
+  <use xlink:href="#tile" fill="url(#glow)"/>
+  <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="5" transform="translate(3.15 3.15) scale(.99385)"/>
+  <g transform="translate(0 16)" filter="url(#soft)"><use xlink:href="#logo" stroke="#9f0c45" opacity=".4"/></g>
+  <g transform="translate(0 5)" filter="url(#close)"><use xlink:href="#logo" stroke="#9f0c45" opacity=".22"/></g>
+  <use xlink:href="#logo" stroke="#ffbbca" transform="translate(0 4)"/>
+  <use xlink:href="#logo" stroke="#fff"/>
+</svg>

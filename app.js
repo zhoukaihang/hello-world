@@ -1,0 +1,926 @@
+import { macFilter, setupFilter } from "./filter.js";
+import { createPlayer } from "./youtube.js";
+import { loadAudio, resolveLink, LinkError } from "./links.js";
+import { setupVideoPanel } from "./panel.js";
+import { setupConverter } from "./converter.js";
+import { demo, downloadAudio, encode } from "./sound.js";
+const $ = (s) => document.querySelector(s),
+  id = (s) => $("#" + s);
+const icon = (n) =>
+  '<svg class="' + n + '"><use href="icons.svg#' + n + '"/></svg>';
+document
+  .querySelectorAll("[data-i]")
+  .forEach((el) => (el.outerHTML = icon(el.dataset.i)));
+const esc = (s) =>
+  String(s)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+const art = (i) => "images/" + i + ".jpg";
+const songs = [
+  "Golden Hour",
+  "Night Drive",
+  "Slow Burn",
+  "Into the Blue",
+  "Velvet Sky",
+  "Last Light",
+  "Drift Away",
+];
+const library = JSON.parse(localStorage.cadence || "null") || {
+  tracks: songs.map((title, i) => ({
+    title,
+    id: String(i),
+    seed: i + 1,
+    art: i + 1,
+    artist: "Cadence Studio",
+    album: "Afterglow",
+    duration: 24,
+  })),
+  lists: [
+    { name: "Afterglow", art: 0, ids: songs.map((_, i) => String(i)) },
+    { name: "Late Nights", art: 2, ids: ["1", "4", "6"] },
+    { name: "Slow Mornings", art: 4, ids: ["0", "3", "5"] },
+  ],
+};
+const { tracks, lists } = library,
+  audio = new Audio(),
+  dialog = $("dialog");
+const save = () => (localStorage.cadence = JSON.stringify(library));
+const find = (k) => tracks.find((t) => t.id === k);
+const fmt = (n) =>
+  n
+    ? Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0")
+    : "–:––";
+let page = lists[0],
+  current = tracks[0],
+  queue = [],
+  past = [],
+  view = [],
+  timer,
+  objectURL,
+  serial = 0;
+// The native Mac window can run without service worker or Cache Storage access.
+async function macOfflineStore() {
+  const db = await new Promise((resolve, reject) => {
+    const request = indexedDB.open("cadence-offline", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("songs");
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  function transaction(mode, operation) {
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction("songs", mode);
+      const request = operation(tx.objectStore("songs"));
+      tx.oncomplete = () => resolve(request.result);
+      tx.onabort = () => reject(tx.error);
+    });
+  }
+  return {
+    async match(key) {
+      const song = await transaction("readonly", (store) => store.get(key));
+      if (song)
+        return new Response(song.data, {
+          headers: { "Content-Type": song.type },
+        });
+    },
+    async put(key, response) {
+      const type = response.headers.get("Content-Type") || "audio/mpeg";
+      const data = await response.arrayBuffer();
+      return transaction("readwrite", (store) =>
+        store.put({ data, type }, key),
+      );
+    },
+    delete: (key) => transaction("readwrite", (store) => store.delete(key)),
+  };
+}
+const cache = macFilter
+  ? await macOfflineStore()
+  : await caches.open("cadence-offline");
+const key = (t) => new URL("offline/" + t.id, location.href).href;
+for (const t of tracks) t.offline = !!(await cache.match(key(t)));
+function toast(s, track) {
+  const o = $("output");
+  o.textContent = s;
+  if (track)
+    button(o, icon("play") + "Play now", () => {
+      o.hidden = true;
+      playList([track]);
+    });
+  o.hidden = false;
+  clearTimeout(timer);
+  timer = setTimeout(() => (o.hidden = true), 4500);
+}
+function button(parent, html, fn, title = "", cls = "") {
+  const b = document.createElement("button");
+  b.innerHTML = html;
+  b.title = title;
+  b.className = cls;
+  b.onclick = fn;
+  parent.append(b);
+  return b;
+}
+function go(p) {
+  page = p;
+  showConverter(false);
+  id("search").value = "";
+  render();
+  window.scrollTo(0, 0);
+}
+function showConverter(open) {
+  id("collection").hidden = open;
+  id("converter").hidden = !open;
+}
+function openConverter() {
+  refreshConverter();
+  showConverter(true);
+  id("search").value = "";
+  render();
+  window.scrollTo(0, 0);
+  id("openConverter").focus({ preventScroll: true });
+}
+function song(t) {
+  return (
+    '<img alt="" src="' +
+    art(t.art) +
+    '"><b>' +
+    esc(t.title) +
+    "<em>" +
+    esc(t.artist) +
+    "</em></b>"
+  );
+}
+function heart(el, t) {
+  button(
+    el,
+    icon("heart"),
+    () => {
+      t.liked = !t.liked;
+      save();
+      render();
+    },
+    t.liked ? "Unlike" : "Like",
+    t.liked ? "liked" : "",
+  );
+}
+function render() {
+  const converting = !id("converter").hidden;
+  for (const n of ["library", "lists", "tracks", "current"])
+    id(n).replaceChildren();
+  for (const [name, i] of [
+    ["All Songs", "music"],
+    ["Favorites", "heart"],
+    ["Downloads", "arrow-down-to-line"],
+  ])
+    button(
+      id("library"),
+      icon(i) + name,
+      () => go(name),
+      "",
+      !converting && page === name ? "active" : "",
+    );
+  const tab = button(
+    id("library"),
+    icon("convert") + "Converter",
+    openConverter,
+    "Extract audio",
+    converting ? "active" : "",
+  );
+  tab.id = "openConverter";
+  tab.setAttribute("aria-controls", "converter");
+  if (converting) tab.setAttribute("aria-current", "page");
+  lists.forEach((l) =>
+    button(
+      id("lists"),
+      '<img alt="" src="' +
+        art(l.art) +
+        '">' +
+        '<span class="list-name">' +
+        esc(l.name) +
+        "</span>",
+      () => go(l),
+      "",
+      !converting && page === l ? "active" : "",
+    ),
+  );
+  const q = id("search").value.trim().toLowerCase();
+  view = q
+    ? tracks.filter((t) =>
+        [t.title, t.album, t.artist].join(" ").toLowerCase().includes(q),
+      )
+    : page.ids
+      ? page.ids.map(find)
+      : tracks.filter((t) =>
+          page === "Favorites"
+            ? t.liked
+            : page === "Downloads"
+              ? t.offline
+              : true,
+        );
+  $("h1").textContent = q ? "Search results" : page.name || page;
+  id("kind").textContent = q ? "Search" : page.ids ? "Playlist" : "Library";
+  id("cover").src = art(q ? 7 : (page.art ?? 4));
+  id("meta").textContent =
+    view.length === 1 && view[0].playlistId
+      ? "YouTube playlist • Load on play"
+      : view.length +
+        " song" +
+        (view.length === 1 ? "" : "s") +
+        (view.length && view.every((t) => t.duration)
+          ? "  •  " + fmt(view.reduce((a, t) => a + t.duration, 0)) + " total"
+          : "");
+  if (!view.length) id("tracks").innerHTML = "<p>No songs here yet.</p>";
+  view.forEach((t, i) => {
+    const r = document.createElement("div");
+    r.className = "row" + (current === t ? " active" : "");
+    r.innerHTML =
+      "<span>" + (current === t ? icon("audio-lines") : i + 1) + "</span>";
+    button(r, song(t), () => playList(view, i), "Play " + t.title, "song");
+    const album = document.createElement("span");
+    album.className = "album";
+    album.textContent = t.album;
+    r.append(album);
+    heart(r, t);
+    const time = document.createElement("span");
+    time.textContent = fmt(t.duration);
+    r.append(time);
+    button(r, icon("ellipsis"), () => menu(t), "Options for " + t.title);
+    id("tracks").append(r);
+  });
+  id("current").innerHTML = song(current);
+  heart(id("current"), current);
+  syncControls();
+}
+function playList(arr, i = 0) {
+  if (!arr.length) return toast("Add a song first");
+  queue = arr.slice(i + 1);
+  start(arr[i]);
+}
+let request,
+  player,
+  clock,
+  loading = false;
+function syncControls() {
+  const paused = player ? player.paused : audio.paused;
+  id("toggle").innerHTML = icon(paused ? "play" : "pause");
+  id("toggle").title = loading ? "Cancel loading" : paused ? "Play" : "Pause";
+  id("toggle").classList.toggle("loading", loading);
+  id("total").textContent = fmt(player?.duration || current.duration);
+  if (loading) id("current").querySelector("em").textContent = "Loading audio…";
+  if (player) panel.update(current);
+}
+
+function release() {
+  serial++;
+  request?.abort();
+  request = null;
+  loading = false;
+  clearInterval(clock);
+  player?.destroy();
+  player = null;
+  panel.clear();
+  audio.pause();
+  audio.removeAttribute("src");
+  audio.load();
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = null;
+  showTime();
+}
+function stop() {
+  release();
+  render();
+}
+function finish() {
+  if (queue.length) start(queue.shift());
+  else stop();
+}
+const panel = setupVideoPanel({
+  play: playVideoLink,
+  stopVideo: () => {
+    if (player) stop();
+  },
+  source,
+});
+const refreshConverter = setupConverter({
+  source,
+  playVideo: playVideoLink,
+  playTrack: (track) => playList([track]),
+  async saveTrack(title, blob, artist) {
+    const track = make(title);
+    if (artist) track.artist = artist;
+    track.local = true;
+    await store(track, blob);
+    tracks.push(track);
+    try {
+      save();
+    } catch (error) {
+      tracks.splice(tracks.indexOf(track), 1);
+      await cache.delete(key(track));
+      throw error;
+    }
+    selectIfIdle(track);
+    render();
+    return track;
+  },
+});
+if (["127.0.0.1", "localhost"].includes(location.hostname)) {
+  await setupFilter(modal);
+}
+id("videoQueue").onclick = () => enqueue(current);
+id("videoSave").onclick = () => choosePlaylist(current);
+id("videoLibrary").onclick = () => {
+  modal("Saved videos");
+  const videos = tracks.filter((t) => t.videoId || t.playlistId);
+  if (!videos.length) {
+    dialog.insertAdjacentHTML(
+      "beforeend",
+      "<p>Videos you open here will appear in this list.</p>",
+    );
+  }
+  for (const video of videos) action(video.title, () => start(video), "play");
+};
+
+function playVideoLink(entry) {
+  // Reuse an existing reference. An expanded playlist is stored as a list of
+  // individual videos, so reopening it does not duplicate the whole list.
+  if (entry.playlistId) {
+    const list = lists.find(
+      (l) => l.playlistId === entry.playlistId && l.ids.length,
+    );
+    if (list) {
+      go(list);
+      playList(list.ids.map(find));
+      return;
+    }
+  }
+  let track = tracks.find(
+    (t) => t.url === entry.url && (t.videoId || t.playlistId),
+  );
+  if (!track) {
+    track = { ...make(entry.title, entry.url), ...entry };
+    tracks.push(track);
+    if (entry.playlistId) {
+      const list = {
+        name: entry.title,
+        playlistId: entry.playlistId,
+        ids: [track.id],
+        art: track.art,
+      };
+      lists.push(list);
+      go(list);
+    }
+    save();
+  }
+  start(track);
+}
+window.addEventListener("pagehide", release);
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) render();
+});
+
+// An imported YouTube playlist starts as one reference. Once playback begins,
+// the official player may provide the ordered IDs without needing an API key.
+function expandPlaylist(group, ids) {
+  if (
+    !group.playlistId ||
+    !ids.length ||
+    ids.length > 300 ||
+    !ids.every((v) => /^[\w-]{11}$/.test(v))
+  )
+    return [];
+  const items = ids.map((videoId, i) => ({
+    ...make(
+      "YouTube · " + videoId,
+      "https://www.youtube.com/watch?v=" + videoId,
+    ),
+    artist: "YouTube",
+    videoId,
+    art: (i % 7) + 1,
+    album: group.title,
+  }));
+  const index = tracks.indexOf(group);
+  if (index < 0) return [];
+  items[0].id = group.id;
+  items[0].liked = group.liked;
+  tracks.splice(index, 1, ...items);
+  queue = queue.flatMap((entry) => (entry === group ? items : [entry]));
+  past = past.map((entry) => (entry === group ? items[0] : entry));
+  for (const list of lists) {
+    const at = list.ids.indexOf(group.id);
+    if (at !== -1) list.ids.splice(at, 1, ...items.map((t) => t.id));
+  }
+  current = items[0];
+  save();
+  render();
+  return items;
+}
+
+function openVideo(t, token) {
+  panel.open(t);
+  let items = [];
+  player = createPlayer(id("video"), t, {
+    onPlaylist(ids) {
+      if (token === serial) items = expandPlaylist(t, ids);
+    },
+    onState() {
+      if (token !== serial || !player) return;
+      const info = player.info;
+      const item =
+        items.find((entry) => entry.videoId === info.video_id) || current;
+      if (item.videoId && item.videoId === info.video_id) {
+        current = item;
+        if (info.title && !item.customTitle) item.title = info.title;
+        if (info.author) item.artist = info.author;
+        if (Number.isFinite(player.duration) && player.duration > 0)
+          item.duration = player.duration;
+        save();
+        render();
+      }
+      syncControls();
+    },
+    onEnd() {
+      if (token === serial) finish();
+    },
+    onError(message) {
+      if (token !== serial) return;
+      stop();
+      panel.error(message);
+    },
+  });
+  player.volume(audio.volume, audio.muted);
+  clock = setInterval(showTime, 300);
+}
+
+async function start(t, remember = true) {
+  $("output").hidden = true;
+  if (remember && current !== t) past.push(current);
+  release();
+  const token = serial;
+  current = t;
+  if (t.videoId || t.playlistId) {
+    render();
+    openVideo(t, token);
+    return;
+  }
+  request = new AbortController();
+  const { signal } = request;
+  loading = !!t.url && !t.offline;
+  render();
+  try {
+    const cached = t.offline ? await cache.match(key(t)) : null;
+    const blob = cached
+      ? await cached.blob()
+      : t.seed
+        ? demo(t.seed)
+        : t.url
+          ? await loadAudio(t.url, signal)
+          : null;
+    if (token !== serial) return;
+    if (!blob && !t.url)
+      throw new LinkError("Local copy missing. Import the file again.");
+    audio.src = blob ? (objectURL = URL.createObjectURL(blob)) : t.url;
+    loading = false;
+    render();
+    await audio.play();
+  } catch (err) {
+    if (token !== serial) return;
+    if (err.name === "NotAllowedError") {
+      toast("Press Play to start the prepared song.");
+      return;
+    }
+    stop();
+    toast(
+      err instanceof LinkError
+        ? err.message
+        : "Cannot play this source. Check the link or media format.",
+    );
+  }
+}
+function shuffle(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+id("playAll").onclick = () => playList(view);
+id("shuffle").onclick = () => playList(shuffle(view));
+id("random").onclick = () => {
+  queue = shuffle(queue.length ? queue : view.filter((t) => t !== current));
+  toast("Shuffled " + queue.length + " upcoming songs");
+};
+id("toggle").onclick = () => {
+  if (player) return player.toggle();
+  if (loading) return stop();
+  if (!audio.src) {
+    if (queue.length) return start(current);
+    return playList(
+      view.includes(current) ? view : [current],
+      Math.max(0, view.indexOf(current)),
+    );
+  }
+  if (audio.paused) audio.play().catch(() => start(current));
+  else audio.pause();
+};
+id("next").onclick = () => {
+  if (player?.next()) return;
+  if (queue.length) return start(queue.shift());
+  if (!player && !loading && !audio.src && view.length > 1)
+    return playList(view, 1);
+  toast("Queue is empty");
+};
+audio.onended = finish;
+id("prev").onclick = () => {
+  if (player && player.time <= 3 && player.previous()) return;
+  if ((player?.time ?? audio.currentTime) > 3 || !past.length) {
+    if (player) player.seek(0);
+    else audio.currentTime = 0;
+  } else {
+    queue.unshift(current);
+    start(past.pop(), false);
+  }
+};
+audio.onplay = audio.onpause = syncControls;
+audio.onloadedmetadata = () => {
+  if (Number.isFinite(audio.duration)) {
+    current.duration = audio.duration;
+    save();
+    render();
+  }
+};
+function paint(el) {
+  el.style.setProperty("--p", el.value + "%");
+}
+function showTime() {
+  const time = player?.time ?? audio.currentTime;
+  const duration = player?.duration ?? audio.duration;
+  id("elapsed").textContent = time ? fmt(time) : "0:00";
+  id("seek").value = duration ? (100 * time) / duration : 0;
+  paint(id("seek"));
+}
+audio.ontimeupdate = showTime;
+id("seek").oninput = (e) => {
+  const progress = e.target.value / 100;
+  if (player) player.seek(player.duration * progress);
+  else if (isFinite(audio.duration))
+    audio.currentTime = audio.duration * progress;
+};
+id("volume").oninput = () => {
+  audio.volume = id("volume").value / 100;
+  player?.volume(audio.volume, audio.muted);
+  paint(id("volume"));
+};
+id("volume").oninput();
+id("mute").onclick = () => {
+  audio.muted = !audio.muted;
+  player?.volume(audio.volume, audio.muted);
+  id("mute").innerHTML = icon(audio.muted ? "volume-x" : "volume-2");
+};
+id("search").oninput = () => {
+  showConverter(false);
+  render();
+};
+function modal(title) {
+  dialog.innerHTML = "";
+  button(dialog, icon("x"), () => dialog.close(), "Close", "close");
+  const h = document.createElement("h2");
+  h.textContent = title;
+  dialog.append(h);
+  if (!dialog.open) dialog.showModal();
+}
+function action(label, fn, i = "plus") {
+  button(dialog, icon(i) + esc(label), () => {
+    dialog.close();
+    fn();
+  });
+}
+function input(placeholder, type = "text") {
+  const el = document.createElement("input");
+  el.type = type;
+  el.placeholder = placeholder;
+  dialog.append(el);
+  return el;
+}
+function create(t) {
+  modal("New playlist");
+  const name = input("Playlist name");
+  name.focus();
+  action("Create playlist", () => {
+    if (!name.value.trim()) return toast("Enter a playlist name");
+    const l = {
+      name: name.value.trim(),
+      art: (lists.length % 7) + 1,
+      ids: t ? [t.id] : [],
+    };
+    lists.push(l);
+    save();
+    go(l);
+  });
+}
+id("create").onclick = () => create();
+id("options").onclick = () => {
+  modal("Playlist options");
+  action("New playlist", () => create());
+  action("Import music", add);
+  if (page.ids)
+    action("Add songs from library", () => {
+      modal("Add a song");
+      tracks
+        .filter((t) => !page.ids.includes(t.id))
+        .forEach((t) =>
+          action(t.title, () => {
+            page.ids.push(t.id);
+            save();
+            go(page);
+          }),
+        );
+      if (!dialog.querySelector("button:not(.close)"))
+        action("Import new music", add);
+    });
+};
+id("queue").onclick = () => {
+  modal("Up next");
+  if (!queue.length)
+    dialog.insertAdjacentHTML(
+      "beforeend",
+      "<p>Use a song’s menu to add it to the queue.</p>",
+    );
+  queue.forEach((t, i) =>
+    action(t.title, () => start(queue.splice(i, 1)[0]), "play"),
+  );
+  if (queue.length) action("Clear queue", () => (queue = []), "trash-2");
+};
+async function source(t, signal, bitrate) {
+  if (t.videoId || t.playlistId)
+    throw new LinkError("YouTube is for playback only.");
+  const cached = t.id ? await cache.match(key(t)) : null;
+  if (cached) return cached.blob();
+  if (t.seed) return demo(t.seed);
+  const prepared = await loadAudio(t.url, signal, bitrate);
+  if (prepared) return prepared;
+  const res = await fetch(t.url, {
+    cache: "no-store",
+    credentials: "omit",
+    signal,
+  });
+  if (!res.ok || res.headers.get("content-type")?.includes("text/html"))
+    throw Error();
+  const raw = await res.blob();
+  return bitrate ? encode(raw, signal, bitrate) : raw;
+}
+async function store(t, blob) {
+  await cache.put(key(t), new Response(blob));
+  t.offline = true;
+}
+async function convert(t, offline) {
+  toast("Preparing audio…");
+  try {
+    const blob = await source(t);
+    const mp3 = blob.type === "audio/mpeg" ? blob : await encode(blob);
+    if (offline) {
+      await store(t, mp3);
+      save();
+      render();
+      toast("Saved for offline playback");
+    } else {
+      downloadAudio(mp3, t.title);
+      toast("MP3 ready");
+    }
+  } catch (err) {
+    toast(
+      err instanceof LinkError
+        ? err.message
+        : "Could not convert this source. Check the format and available storage.",
+    );
+  }
+}
+function enqueue(t) {
+  queue.push(t);
+  toast("Added to queue");
+}
+function choosePlaylist(t) {
+  modal("Choose playlist");
+  action("New playlist", () => create(t));
+  for (const list of lists) {
+    if (list.ids.includes(t.id)) continue;
+    action(list.name, () => {
+      list.ids.push(t.id);
+      save();
+      render();
+      toast("Added to " + list.name);
+    });
+  }
+}
+function menu(t) {
+  modal(t.title);
+  action(
+    "Play next",
+    () => {
+      queue.unshift(t);
+      toast("Playing next");
+    },
+    "skip-forward",
+  );
+  action("Add to queue", () => enqueue(t), "list-end");
+  action("Add to playlist", () => choosePlaylist(t));
+  if (t.url)
+    action(
+      "View source link",
+      () => {
+        modal("Source link");
+        const field = input("Source URL");
+        field.readOnly = true;
+        field.value = t.url;
+        field.select();
+      },
+      "link",
+    );
+  if (t.offline)
+    action(
+      t.local ? "Delete local song" : "Remove offline copy",
+      async () => {
+        if (
+          t.local &&
+          !confirm("Delete this imported file from Cadence and all playlists?")
+        )
+          return;
+        await cache.delete(key(t));
+        t.offline = false;
+        if (t.local) {
+          tracks.splice(tracks.indexOf(t), 1);
+          lists.forEach((l) => (l.ids = l.ids.filter((k) => k !== t.id)));
+          queue = queue.filter((x) => x !== t);
+          past = past.filter((x) => x !== t);
+          if (current === t) {
+            release();
+            current = tracks[0];
+          }
+        }
+        save();
+        render();
+      },
+      "trash-2",
+    );
+  else if (!t.videoId && !t.playlistId)
+    action("Save offline", () => convert(t, true), "arrow-down-to-line");
+  if (!t.videoId && !t.playlistId)
+    action("Export MP3", () => convert(t, false), "arrow-down-to-line");
+  if (page.ids && !id("search").value)
+    action(
+      "Remove from playlist",
+      () => {
+        page.ids = page.ids.filter((k) => k !== t.id);
+        save();
+        render();
+      },
+      "x",
+    );
+}
+function make(title, url) {
+  return {
+    title,
+    url,
+    id: crypto.randomUUID(),
+    artist: url ? new URL(url).hostname : "Local file",
+    art: (tracks.length % 7) + 1,
+    album: "Imported",
+  };
+}
+function selectIfIdle(t) {
+  if (!audio.src && !player && !loading && !queue.length) current = t;
+}
+function insert(t) {
+  tracks.push(t);
+  selectIfIdle(t);
+  if (id("converter").hidden && page.ids && !id("search").value) {
+    page.ids.push(t.id);
+    go(page);
+  } else go("All Songs");
+  save();
+  id("tracks").lastElementChild?.scrollIntoView({ block: "center" });
+  toast("Added " + t.title, t);
+}
+function add() {
+  modal("Add music");
+  dialog.insertAdjacentHTML(
+    "beforeend",
+    "<p>Paste a YouTube link, media page, audio or video file, M3U or PLS playlist, or podcast feed. Only the links are saved until you play a song.</p>",
+  );
+  const link = input("Video or playlist URL", "url"),
+    name = input("Song or playlist name (optional)");
+  link.setAttribute("aria-label", "Video or playlist URL");
+  name.maxLength = 120;
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  dialog.append(status);
+  const controller = new AbortController();
+  const { signal } = controller;
+  dialog.addEventListener("close", () => controller.abort(), { once: true });
+  function setBusy(busy) {
+    for (const control of [link, name, file, addLink, exportLink])
+      control.disabled = busy;
+  }
+  const submit = async (exportOnly) => {
+    status.className = "";
+    status.textContent = "Checking link…";
+    setBusy(true);
+    try {
+      const result = await resolveLink(link.value, signal);
+      if (signal.aborted) return;
+      const title = name.value.trim();
+      const items = result.tracks.map((entry, i) => ({
+        ...make(entry.title, entry.url),
+        ...entry,
+        art: ((tracks.length + i) % 7) + 1,
+      }));
+      if (result.kind === "playlist") {
+        if (exportOnly)
+          throw new LinkError(
+            "Import the playlist to choose an individual song.",
+          );
+        const list = {
+          name: title || result.title,
+          ids: items.map((t) => t.id),
+          art: 6,
+        };
+        if (items.length === 1 && items[0].playlistId)
+          list.playlistId = items[0].playlistId;
+        for (const item of items) item.album = list.name;
+        tracks.push(...items);
+        lists.push(list);
+        save();
+        selectIfIdle(items[0]);
+        go(list);
+        dialog.close();
+        if (items[0].playlistId)
+          toast(
+            "Press Play to open this playlist in YouTube’s embedded player.",
+          );
+        else toast("Imported " + items.length + " song links");
+      } else {
+        const [item] = items;
+        if (title) {
+          item.title = title;
+          item.customTitle = true;
+        }
+        if (exportOnly && (item.videoId || item.playlistId))
+          throw new LinkError(
+            "YouTube plays online in its embedded player. Choose Import link to add it.",
+          );
+        dialog.close();
+        if (exportOnly) await convert(item, false);
+        else insert(item);
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      status.className = "error";
+      status.textContent =
+        error instanceof LinkError
+          ? error.message
+          : "Could not import. Check the link, network access and available browser storage.";
+      setBusy(false);
+      link.focus();
+    }
+  };
+  const addLink = button(
+    dialog,
+    icon("link") + "Import link",
+    () => submit(false),
+    "",
+    "primary",
+  );
+  const exportLink = button(
+    dialog,
+    icon("arrow-down-to-line") + "Convert link to MP3",
+    () => submit(true),
+  );
+  link.onkeydown = name.onkeydown = (e) => {
+    if (e.key === "Enter" && !addLink.disabled) submit(false);
+  };
+  link.focus();
+  dialog.insertAdjacentHTML(
+    "beforeend",
+    "<p>Use media you have permission to play or convert. YouTube uses its own player and is online only.</p><p class='local'>Import a local file to save an offline copy.</p>",
+  );
+  const file = input("", "file");
+  file.accept = "audio/*,video/*";
+  file.onchange = async () => {
+    const f = file.files[0];
+    if (!f) return;
+    dialog.close();
+    toast("Importing audio…");
+    try {
+      const t = make(name.value.trim() || f.name.replace(/\.[^.]+$/, ""));
+      t.local = true;
+      await store(t, f.type === "audio/mpeg" ? f : await encode(f));
+      insert(t);
+    } catch {
+      toast("Import failed. Check browser storage and media format.");
+    }
+  };
+}
+id("add").onclick = id("importBtn").onclick = add;
+render();
+if (!macFilter && "serviceWorker" in navigator)
+  navigator.serviceWorker.register("./sw.js");

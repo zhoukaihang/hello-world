@@ -1,0 +1,391 @@
+#converter {
+  max-width: 940px;
+  margin: 0 auto;
+  container-type: inline-size;
+  --outline: #ffffff20;
+}
+#converter [hidden] {
+  display: none;
+}
+.converterTitle,
+.convertTabs,
+.convertActions,
+.convertNotice,
+.converterFoot,
+.convertResult,
+.resultActions,
+.urlBox {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.converterTitle {
+  position: relative;
+  min-height: clamp(135px, 20cqw, 190px);
+}
+.converterTitle div {
+  z-index: 1;
+}
+.converterTitle small {
+  color: #ff8696;
+}
+.converterTitle h2 {
+  font-size: clamp(36px, 6.5cqw, 64px);
+  line-height: 1;
+  margin: 10px 0 0;
+  letter-spacing: -0.055em;
+}
+#converterWave {
+  width: 52%;
+  height: auto;
+  position: absolute;
+  right: -1%;
+  stroke: url(#spectrum);
+  stroke-width: 1.2;
+  stroke-opacity: 0.62;
+  filter: drop-shadow(0 0 14px #f1537d77);
+}
+#convertForm,
+#converted {
+  border: 1px solid var(--outline);
+  border-radius: 20px;
+  background: linear-gradient(110deg, #27212b, #1e1c24 80%);
+  box-shadow: 0 18px 40px #0002;
+  --inset: clamp(18px, 4.2cqw, 38px);
+}
+#convertForm.dragging {
+  outline: 2px dashed var(--red);
+  outline-offset: 4px;
+}
+.convertTabs {
+  padding: 0 var(--inset);
+  border-bottom: 1px solid var(--outline);
+  gap: 32px;
+}
+.convertTabs button {
+  font-size: 15px;
+  height: 64px;
+  padding: 0 2px;
+  gap: 9px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--dim);
+}
+.convertTabs button:hover {
+  color: white;
+}
+.convertTabs [aria-pressed="true"] {
+  color: var(--red);
+  border-bottom-color: var(--red);
+}
+.convertBody {
+  padding: var(--inset);
+}
+#converter label {
+  border: 0;
+  background: none;
+  padding: 0;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  font-size: 14px;
+  color: #f6f2f7;
+  font-weight: 600;
+}
+.urlBox,
+#converter select {
+  border: 1px solid #ffffff29;
+  background: #131117;
+  border-radius: 11px;
+  color: white;
+  font: inherit;
+}
+.urlBox {
+  margin: 11px 0 9px;
+  padding: 8px 10px 8px 16px;
+  height: 58px;
+  color: var(--dim);
+}
+.urlBox:focus-within,
+#converter select:focus-visible,
+#convertDrop:focus-within {
+  outline: 2px solid #ff637aa6;
+  outline-offset: 1px;
+}
+#convertLink {
+  outline: none;
+  color: white;
+  flex: 1;
+  height: 100%;
+}
+#convertPaste {
+  color: #ff94a3;
+  font-size: 13px;
+  background: #ff637a1a;
+  padding: 9px 15px;
+}
+#convertPaste:hover {
+  background: #ff637a30;
+}
+#convertSelection {
+  margin-top: 19px;
+}
+#converter select {
+  cursor: pointer;
+  padding: 10px 13px;
+  min-width: 0;
+  height: 44px;
+  font-size: 14px;
+}
+#convertTrack {
+  margin-top: 10px;
+  width: 100%;
+}
+.converterFoot,
+.sourceHint,
+#convertFileSize {
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+.sourceHint {
+  margin: 0;
+}
+#converter #convertDrop {
+  position: relative;
+  border: 1px dashed #ffffff4a;
+  background: #15131a80;
+  border-radius: 12px;
+  min-height: 148px;
+  justify-content: center;
+  text-align: center;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+#converter #convertDrop:hover {
+  border-color: var(--red);
+}
+#convertDrop svg {
+  width: 28px;
+  height: 28px;
+  margin-bottom: 3px;
+  color: var(--red);
+}
+#convertDrop u {
+  color: #ff8596;
+}
+#convertFile {
+  cursor: pointer;
+  opacity: 0;
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+.convertSettings {
+  margin-top: 24px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.convertSettings select {
+  width: 100%;
+  margin-top: 9px;
+}
+#originalHint {
+  margin-top: 12px;
+  line-height: 1.5;
+}
+.convertActions {
+  margin-top: 26px;
+  justify-content: end;
+  flex-wrap: wrap;
+}
+#convertSave,
+#convertStart,
+#convertCancel,
+.resultActions button {
+  padding: 13px 22px;
+  min-height: 46px;
+  font-size: 14px;
+  gap: 9px;
+  border-radius: 24px;
+}
+#convertCancel,
+#convertStart,
+#convertDownload {
+  border: 1px solid var(--outline);
+}
+#converter :disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.convertNotice {
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+#convertStatus {
+  margin: 18px 0 0;
+  color: #ded8e7;
+  font-size: 14px;
+}
+#convertStatus.error {
+  color: #ffa5b2;
+}
+#convertStatus:empty {
+  display: none;
+}
+#convertWatch {
+  color: #ff8b9c;
+  padding: 8px 0;
+  font-size: 14px;
+  margin-top: 9px;
+}
+#convertForm[aria-busy="true"] #convertStatus:before {
+  content: "";
+  display: inline-block;
+  margin-right: 8px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--red);
+  border-top-color: transparent;
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: spin 0.9s linear infinite;
+}
+#converted {
+  margin-top: 16px;
+  padding: 22px var(--inset);
+  scroll-margin-bottom: 114px;
+}
+.convertResult {
+  gap: 14px;
+}
+.resultInfo {
+  flex: 1;
+  min-width: 0;
+}
+.resultIcon {
+  border-radius: 10px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #ff9781, #ee326e);
+}
+.resultIcon svg {
+  width: 29px;
+  height: 29px;
+  stroke-width: 2.5;
+}
+#convertDiscard {
+  color: var(--dim);
+}
+.resultActions {
+  justify-content: end;
+  margin-top: 16px;
+}
+.converterFoot {
+  align-items: start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 20px 4px;
+  line-height: 1.55;
+}
+.converterFoot p {
+  margin: 0;
+  color: inherit;
+}
+.converterFoot details[open] {
+  width: 100%;
+}
+.converterFoot details p {
+  margin-top: 8px;
+}
+.converterFoot summary {
+  cursor: pointer;
+  color: #ddd9e1;
+}
+@container (min-width: 680px) {
+  #converted:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+  .convertResult {
+    flex: 1;
+    min-width: 0;
+  }
+  .resultActions {
+    margin-top: 0;
+  }
+  #converted {
+    padding-block: 18px;
+  }
+}
+@container (max-width: 510px) {
+  #converterWave {
+    width: 42%;
+  }
+  .converterTitle h2 {
+    font-size: clamp(26px, 7.6cqw, 36px);
+  }
+  .converterTitle {
+    min-height: 115px;
+  }
+  .convertTabs {
+    gap: 20px;
+  }
+  .convertTabs button {
+    height: 54px;
+    font-size: 14px;
+    gap: 7px;
+  }
+  .urlBox {
+    gap: 6px;
+    padding-inline: 9px;
+    font-size: 14px;
+  }
+  .urlBox > svg {
+    display: none;
+  }
+  .convertActions,
+  .resultActions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .convertSettings {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .convertSettings > :last-child {
+    grid-column: 1/-1;
+  }
+  #converter select {
+    padding-inline: 7px;
+  }
+  .resultActions {
+    flex-direction: column-reverse;
+  }
+  .convertActions {
+    margin-top: 20px;
+  }
+}
+@media (max-width: 440px) {
+  #library {
+    flex-basis: 100%;
+    order: 1;
+  }
+  #lists {
+    flex: 1;
+    min-width: 0;
+  }
+  #library button {
+    padding: 10px 6px;
+  }
+}

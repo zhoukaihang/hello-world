@@ -1,0 +1,18 @@
+[
+  {
+    "id": 1,
+    "action": { "type": "block" },
+    "condition": {
+      "topDomains": ["127.0.0.1", "localhost"],
+      "initiatorDomains": ["youtube.com", "youtube-nocookie.com"],
+      "requestDomains": [
+        "ads.youtube.com",
+        "adservice.google.com",
+        "doubleclick.net",
+        "googleadservices.com",
+        "googlesyndication.com",
+        "googletagservices.com"
+      ]
+    }
+  }
+]

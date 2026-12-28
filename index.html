@@ -1,18 +1,404 @@
-<!DOCTYPE html>
-
-<html>
-<head>
-  <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
-  <title>my-first-website</title>
-  <LINK href="styles.css" rel="stylesheet" type="text/css">
-</head>
-
-<body>
-
-<img src="https://octodex.github.com/images/daftpunktocat-thomas.gif" id="octocat" alt="octocat-gif" />
-
-<!-- Change this code here by copy and pasting your template on line 15 -->
-<p>Welcome to your first GitHub Pages website!</p>
-
-</body>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="images/1.jpg" />
+    <title>Cadence • Music player</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="converter.css" />
+  </head>
+  <body>
+    <aside>
+      <strong><i data-i="audio-lines"></i>Cadence</strong>
+      <button id="add"><i data-i="plus"></i>Add music</button>
+      <h4>Library</h4>
+      <nav id="library" aria-label="Library"></nav>
+      <h4>
+        Playlists
+        <button id="create" title="New playlist"><i data-i="plus"></i></button>
+      </h4>
+      <nav id="lists"></nav>
+    </aside>
+    <main>
+      <header>
+        <label
+          ><i data-i="search"></i
+          ><input
+            id="search"
+            placeholder="Search"
+            aria-label="Search your library"
+            type="search"
+        /></label>
+        <div class="headerActions">
+          <button id="importBtn"><i data-i="link"></i>Import link</button>
+          <button
+            id="openVideoPanel"
+            aria-expanded="false"
+            aria-controls="videoPanel"
+            aria-label="YouTube"
+            title="YouTube and MP3 tools"
+          >
+            <i data-i="youtube"></i><span>YouTube</span>
+          </button>
+        </div>
+      </header>
+      <div id="collection">
+        <section>
+          <div id="art"><img id="cover" alt="" /></div>
+          <div>
+            <small id="kind"></small>
+            <h1></h1>
+            <div id="meta"></div>
+            <div class="actions">
+              <button class="primary" id="playAll">
+                <i data-i="play"></i>Play</button
+              ><button id="shuffle"><i data-i="shuffle"></i>Shuffle</button
+              ><button id="options" title="Playlist options">
+                <i data-i="ellipsis"></i>
+              </button>
+            </div>
+          </div>
+        </section>
+        <div class="row heading">
+          <span>#</span><span>Title</span><span class="album">Album</span
+          ><span></span><i data-i="clock-3"></i>
+        </div>
+        <div id="tracks"></div>
+      </div>
+      <div id="converter" role="region" aria-labelledby="convertHeading" hidden>
+        <div class="converterTitle">
+          <div>
+            <small>Audio tools</small>
+            <h2 id="convertHeading">Audio Converter</h2>
+          </div>
+          <svg id="converterWave" viewBox="0 0 440 160" aria-hidden="true">
+            <defs>
+              <linearGradient id="spectrum">
+                <stop stop-color="#fa487c" stop-opacity="0" />
+                <stop offset=".25" stop-color="#fa487c" />
+                <stop offset=".54" stop-color="#ffaca4" />
+                <stop offset=".76" stop-color="#ff597c" />
+                <stop offset="1" stop-color="#bf6de2" stop-opacity="0" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <form id="convertForm" novalidate>
+          <div class="convertTabs" role="group" aria-label="Conversion source">
+            <button type="button" id="convertRemote" aria-pressed="true">
+              <i data-i="link"></i>From link
+            </button>
+            <button type="button" id="convertLocal" aria-pressed="false">
+              <i data-i="file-up"></i>Local file
+            </button>
+          </div>
+          <div class="convertBody">
+            <div id="linkSource">
+              <label for="convertLink">Audio or video link</label>
+              <div class="urlBox">
+                <i data-i="link"></i>
+                <input
+                  type="url"
+                  id="convertLink"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="Paste an audio or video URL"
+                />
+                <button type="button" id="convertPaste">Paste</button>
+                <button
+                  type="button"
+                  id="convertClear"
+                  aria-label="Clear link"
+                  hidden
+                >
+                  <i data-i="x"></i>
+                </button>
+              </div>
+              <div id="convertSelection" hidden>
+                <label for="convertTrack">Playlist item</label>
+                <select id="convertTrack"></select>
+              </div>
+              <p class="sourceHint" id="linkHint">
+                Direct media links, supported pages and playlists
+              </p>
+            </div>
+            <div id="fileSource" hidden>
+              <label for="convertFile" id="convertDrop">
+                <i data-i="file-up"></i>
+                <span id="convertFileName"
+                  >Drop a file here or <u>browse</u></span
+                >
+                <span id="convertFileSize">Audio or video up to 128 MB</span>
+                <input
+                  type="file"
+                  accept="audio/*,video/*,.mkv,.flac,.ogg,.m4a,.webm"
+                  id="convertFile"
+                  aria-label="Choose audio or video file"
+                />
+              </label>
+            </div>
+            <div class="convertSettings">
+              <div>
+                <label for="convertFormat">Format</label>
+                <select id="convertFormat">
+                  <option value="mp3">MP3</option>
+                  <option value="m4a">M4A</option>
+                  <option value="wav">WAV</option>
+                  <option value="flac">FLAC</option>
+                  <option value="original">Original (MKA)</option>
+                </select>
+              </div>
+              <div id="convertQuality">
+                <label for="convertRate">Bitrate</label>
+                <select id="convertRate">
+                  <option value="128">128 kbps</option>
+                  <option value="192" selected>192 kbps</option>
+                  <option value="256">256 kbps</option>
+                  <option value="320">320 kbps</option>
+                </select>
+              </div>
+              <div>
+                <label for="convertStream">Audio track</label>
+                <select id="convertStream">
+                  <option value="1">First track</option>
+                  <option value="list">Find tracks…</option>
+                </select>
+              </div>
+            </div>
+            <p id="originalHint" class="sourceHint" hidden>
+              Export the original audio as MKA. Library playback uses a 192 kbps
+              MP3 copy.
+            </p>
+            <div class="convertActions">
+              <button type="submit" id="convertStart">
+                <i data-i="convert"></i>Extract audio
+              </button>
+              <button type="submit" class="primary" id="convertSave">
+                <i data-i="arrow-down-to-line"></i
+                ><span>Download to Library</span>
+              </button>
+              <button type="button" id="convertCancel" hidden>
+                <i data-i="x"></i>Cancel
+              </button>
+            </div>
+            <div class="convertNotice">
+              <p role="status" id="convertStatus"></p>
+              <button type="button" id="convertWatch" hidden>
+                <i data-i="youtube"></i>Play in YouTube panel
+              </button>
+            </div>
+          </div>
+        </form>
+        <div id="converted" hidden>
+          <div class="convertResult">
+            <div class="resultIcon"><i data-i="audio-lines"></i></div>
+            <div class="resultInfo">
+              <b id="convertName"></b>
+              <em id="convertInfo"></em>
+            </div>
+            <button
+              id="convertDiscard"
+              aria-label="Discard converted file"
+              title="Discard converted file"
+            >
+              <i data-i="x"></i>
+            </button>
+          </div>
+          <div class="resultActions">
+            <button id="convertPlay" class="primary" hidden>
+              <i data-i="play"></i>Play
+            </button>
+            <button id="convertDownload">
+              <i data-i="download"></i><span>Save MP3 file</span>
+            </button>
+          </div>
+        </div>
+        <div class="converterFoot">
+          <p>Only convert media you own or have permission to use.</p>
+          <details>
+            <summary>Supported sources</summary>
+            <p>
+              Use a direct audio or video file, a page with accessible media, or
+              a local file. For M3U, PLS and podcast feeds, choose one track at
+              a time.
+            </p>
+            <p>
+              YouTube links open in the player. Spotify and Apple Music links
+              can’t be exported.
+            </p>
+          </details>
+        </div>
+      </div>
+    </main>
+    <div
+      id="videoPanel"
+      role="complementary"
+      aria-labelledby="panelHeading"
+      hidden
+    >
+      <div class="panelHeading">
+        <h2 id="panelHeading"><i data-i="youtube"></i>YouTube</h2>
+        <button id="blockerHelp" aria-haspopup="dialog" hidden>
+          <i data-i="shield"></i>Ad blocker
+        </button>
+        <button
+          id="closeVideo"
+          title="Close YouTube panel"
+          aria-label="Close YouTube panel"
+        >
+          <i data-i="x"></i>
+        </button>
+      </div>
+      <form id="videoForm" class="panelInput">
+        <i data-i="link"></i>
+        <input
+          type="url"
+          id="videoLink"
+          placeholder="Video or playlist link"
+          aria-label="YouTube video or playlist link"
+          required
+        />
+        <button
+          id="playVideo"
+          type="submit"
+          title="Play YouTube link"
+          aria-label="Play YouTube link"
+        >
+          <i data-i="play"></i>
+        </button>
+      </form>
+      <p id="videoStatus" class="panelStatus" role="status"></p>
+      <div id="videoStage">
+        <div id="videoEmpty">
+          <i data-i="video"></i>
+          <b>Play a YouTube video</b>
+          <span>Paste a link above to get started</span>
+        </div>
+        <div id="video" hidden></div>
+      </div>
+      <div id="videoDetails" hidden>
+        <div class="panelHeading">
+          <h3 id="videoTitle"></h3>
+          <a
+            id="videoSource"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Open on YouTube"
+            aria-label="Open on YouTube"
+            ><i data-i="external-link"></i
+          ></a>
+        </div>
+        <div class="videoActions">
+          <button id="videoQueue"><i data-i="list-end"></i>Add to queue</button>
+          <button id="videoSave">
+            <i data-i="list-plus"></i>Add to playlist
+          </button>
+        </div>
+      </div>
+      <div class="videoTools">
+        <button id="videoLibrary"><i data-i="library"></i>Saved videos</button>
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href="https://www.youtube.com/"
+          >Browse YouTube <i data-i="external-link"></i
+        ></a>
+      </div>
+      <form id="mp3Form">
+        <h3>Video to MP3</h3>
+        <p>
+          Use a file you own or have permission to convert. YouTube playback is
+          online only.
+        </p>
+        <div class="sourceChoice" role="group" aria-label="MP3 source">
+          <button id="useFile" type="button" aria-pressed="true">
+            <i data-i="file-up"></i>My file
+          </button>
+          <button id="useLink" type="button" aria-pressed="false">
+            <i data-i="link"></i>Direct link
+          </button>
+        </div>
+        <div id="filePick">
+          <i data-i="folder-open"></i><span id="fileName">Choose a video</span>
+          <input
+            type="file"
+            accept="video/*,audio/*"
+            id="mp3File"
+            aria-label="Choose a video for MP3 conversion"
+          />
+        </div>
+        <input
+          type="url"
+          id="mp3Link"
+          placeholder="Direct video file URL"
+          aria-label="Direct video file URL"
+          hidden
+          disabled
+        />
+        <button id="downloadMP3" class="primary" type="submit" disabled>
+          <i data-i="download"></i><span>Download MP3</span>
+        </button>
+        <p id="mp3Status" class="panelStatus" role="status"></p>
+      </form>
+    </div>
+    <footer>
+      <div id="current"></div>
+      <div class="transport">
+        <div>
+          <button id="random" title="Shuffle queue">
+            <i data-i="shuffle"></i></button
+          ><button id="prev" title="Previous"><i data-i="skip-back"></i></button
+          ><button id="toggle" title="Play or pause"></button
+          ><button id="next" title="Next"><i data-i="skip-forward"></i></button
+          ><button id="queue" title="Up next"><i data-i="list-end"></i></button>
+        </div>
+        <div>
+          <time id="elapsed">0:00</time
+          ><input id="seek" type="range" value="0" aria-label="Seek" /><time
+            id="total"
+          ></time>
+        </div>
+      </div>
+      <div class="volume">
+        <button id="mute" title="Mute"><i data-i="volume-2"></i></button
+        ><input id="volume" aria-label="Volume" type="range" value="75" />
+      </div>
+    </footer>
+    <template id="blockerInfo">
+      <label class="filterSetting" for="filterToggle">
+        Block known ad servers
+        <input id="filterToggle" type="checkbox" role="switch" checked />
+      </label>
+      <p id="filterStatus" role="status"></p>
+      <p id="filterCount"></p>
+      <div id="browserFilterHelp">
+        <p>
+          Browser tabs can’t filter requests inside YouTube’s player. For
+          embedded playback, launch Cadence on your computer with
+        </p>
+        <code class="desktopCommand">python3 server.py --desktop</code>
+        <details>
+          <summary>Optional browser extension</summary>
+          <p>
+            On Chrome or Chromium 145+ with unpacked extensions allowed, extract
+            this ZIP to a permanent folder. In <code>chrome://extensions</code>,
+            enable Developer mode and choose Load unpacked. Select the folder
+            and reload Cadence.
+          </p>
+          <a
+            class="blockerDownload"
+            href="./api/cadence-ad-blocker.zip"
+            download="cadence-ad-blocker.zip"
+            >Download extension (.zip)</a
+          >
+          <p>Manage this separate extension in your browser.</p>
+        </details>
+      </div>
+      <p>Ads delivered with the video may still play.</p>
+    </template>
+    <dialog></dialog>
+    <output role="status" hidden></output>
+    <script type="module" src="app.js"></script>
+  </body>
 </html>

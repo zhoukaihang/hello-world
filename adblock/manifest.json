@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "145",
+  "name": "Cadence Ad Blocker",
+  "version": "1.0.0",
+  "description": "Filters requests to known advertising hosts from the YouTube player in Cadence.",
+  "permissions": ["declarativeNetRequest"],
+  "declarative_net_request": {
+    "rule_resources": [{ "id": "ads", "enabled": true, "path": "rules.json" }]
+  }
+}

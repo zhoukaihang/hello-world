@@ -1,90 +1,118 @@
-# Welcome to GitHub
+# Cadence
 
-Welcome to GitHub—where millions of developers work together on software. Ready to get started? Let’s learn how this all works by building and publishing your first GitHub Pages website!
+Cadence is a local music player. Use **Import link** to paste a video, media page or playlist. Give it a name if you like, then click **Import link** in the dialog. Select a song or press **Play** to load it. Importing a playlist stores references in this browser and leaves the songs on their original hosts.
 
-## Repositories
+## Run locally
 
-Right now, we’re in your first GitHub **repository**. A repository is like a folder or storage space for your project. Your project's repository contains all its files such as code, documentation, images, and more. It also tracks every change that you—or your collaborators—make to each file, so you can always go back to previous versions of your project if you make any mistakes.
+**Mac app** · On macOS 13 or later, unzip `Cadence.app.zip`, drag **Cadence** to Applications and double-click it. The universal app includes Python and FFmpeg. It uses the Mac's WebKit engine and a local server on port 47821. Closing its window stops the server. The Mac app keeps a separate library from your browser. This development build uses an ad hoc signature and has no Apple notarization.
 
-This repository contains three important files: The HTML code for your first website on GitHub, the CSS stylesheet that decorates your website with colors and fonts, and the **README** file. It also contains an image folder, with one image file.
+**Source ZIP** · On a Mac, you can also double-click **Launch Cadence.command** in the extracted source folder. It opens Cadence in your default browser. Keep Terminal open while listening and press Control-C there to stop. If the shortcut is unavailable, open Terminal in that folder and use the command below.
 
-## Describe your project
+Install Python 3.11+ and a current FFmpeg 7+ build with the `fd` input protocol and `libmp3lame` on your PATH. The server uses only the Python standard library. From this directory run
 
-You are currently viewing your project's **README** file. **_README_** files are like cover pages or elevator pitches for your project. They are written in plain text or [Markdown language](https://guides.github.com/features/mastering-markdown/), and usually include a paragraph describing the project, directions on how to use it, who authored it, and more.
-
-[Learn more about READMEs](https://help.github.com/en/articles/about-readmes)
-
-## Your first website
-
-**GitHub Pages** is a free and easy way to create a website using the code that lives in your GitHub repositories. You can use GitHub Pages to build a portfolio of your work, create a personal website, or share a fun project that you coded with the world. GitHub Pages is automatically enabled in this repository, but when you create new repositories in the future, the steps to launch a GitHub Pages website will be slightly different.
-
-[Learn more about GitHub Pages](https://pages.github.com/)
-
-## Rename this repository to publish your site
-
-We've already set-up a GitHub Pages website for you, based on your personal username. This repository is called `hello-world`, but you'll rename it to: `username.github.io`, to match your website's URL address. If the first part of the repository doesn’t exactly match your username, it won’t work, so make sure to get it right.
-
-Let's get started! To update this repository’s name, click the `Settings` tab on this page. This will take you to your repository’s settings page. 
-
-![repo-settings-image](https://user-images.githubusercontent.com/18093541/63130482-99e6ad80-bf88-11e9-99a1-d3cf1660b47e.png)
-
-Under the **Repository Name** heading, type: `username.github.io`, where username is your username on GitHub. Then click **Rename**—and that’s it. When you’re done, click your repository name or browser’s back button to return to this page.
-
-<img width="1039" alt="rename_screenshot" src="https://user-images.githubusercontent.com/18093541/63129466-956cc580-bf85-11e9-92d8-b028dd483fa5.png">
-
-Once you click **Rename**, your website will automatically be published at: https://your-username.github.io/. The HTML file—called `index.html`—is rendered as the home page and you'll be making changes to this file in the next step.
-
-Congratulations! You just launched your first GitHub Pages website. It's now live to share with the entire world
-
-## Making your first edit
-
-When you make any change to any file in your project, you’re making a **commit**. If you fix a typo, update a filename, or edit your code, you can add it to GitHub as a commit. Your commits represent your project’s entire history—and they’re all saved in your project’s repository.
-
-With each commit, you have the opportunity to write a **commit message**, a short, meaningful comment describing the change you’re making to a file. So you always know exactly what changed, no matter when you return to a commit.
-
-## Practice: Customize your first GitHub website by writing HTML code
-
-Want to edit the site you just published? Let’s practice commits by introducing yourself in your `index.html` file. Don’t worry about getting it right the first time—you can always build on your introduction later.
-
-Let’s start with this template:
-
-```
-<p>Hello World! I’m [username]. This is my website!</p>
+```sh
+python3 server.py
 ```
 
-To add your introduction, copy our template and click the edit pencil icon at the top right hand corner of the `index.html` file.
+Open the address printed in the terminal, normally **http://127.0.0.1:8000**. Keep that process running. Use `--port 8001` if the port is occupied. Each browser profile, hostname and port has its own library. Use the same address to return to it.
 
-<img width="997" alt="edit-this-file" src="https://user-images.githubusercontent.com/18093541/63131820-0794d880-bf8d-11e9-8b3d-c096355e9389.png">
+The server listens on loopback for personal use. A static host such as GitHub Pages cannot run the Python backend. Static mode retains browser playback for direct links, local files and cross-origin enabled M3U files.
 
+## Audio Converter
 
-Delete this placeholder line:
+Open **Library → Converter** and paste a public audio or video link under **From link**. Use a direct media URL or a page with an accessible media file you have permission to convert. For a playlist or podcast feed, choose one item when prompted and click the action again. YouTube links offer playback in the YouTube panel. Protected streams and sign-in pages cannot be extracted.
 
+- **Download to Library** extracts the audio and saves it for offline playback under **Library → Downloads**. Click **Play** to listen. Cadence keeps the audio in app storage and does not create a separate file in Finder.
+- **Extract audio** prepares a temporary result. Choose **Save MP3 file** to export a file, or **Download to Library** to save the same result in Cadence without fetching the link again. You can do both. Changing the source or output settings, discarding the result or closing Cadence releases the temporary result. Saved songs stay in the library.
+- **Local file** lets you choose or drop a recording for processing on your computer. **Cancel** stops a pending extraction.
+
+The default is the first audio track as a 192 kbps MP3. Choose **Audio track → Find tracks…** to inspect alternate language tracks. This reads the source once for inspection and again for extraction. MP3 and M4A offer 128, 192, 256 or 320 kbps. WAV and FLAC produce larger files. **Original (MKA)** exports the selected encoded track without transcoding and uses a 192 kbps MP3 copy for library playback. The app accepts sources up to 128 MiB and outputs under 64 MiB. Browser-only static mode supports MP3 conversion of browser-readable sources.
+
+## Codex skill
+
+Use `$extract-audio` in a Codex session opened in this project to turn an attached video into an audio file. For example, ask `$extract-audio Save the second audio track from my video as an MP3 at 256 kbps.` The Converter and the skill share the FFmpeg engine in `audio_extract.py`. The app bundles its dependencies. The standalone command requires Python 3.11+ and FFmpeg and FFprobe 7+ for encoding and output verification.
+
+The [skill instructions](.agents/skills/extract-audio/SKILL.md) cover other formats, selecting tracks, and supported public media links. The script can also run directly from this repository.
+
+```sh
+python3 -I -B .agents/skills/extract-audio/scripts/extract_audio.py "video.mov" --list-tracks
+python3 -I -B .agents/skills/extract-audio/scripts/extract_audio.py "video.mov" --track 2 -o "recording.mp3"
 ```
-<p>Welcome to your first GitHub Pages website!</p>
+
+## YouTube side panel
+
+The desktop layout has three columns and a bottom playback bar. Click **YouTube** beside **Import link** to open the right column. On smaller screens it opens over the playlist. The bottom controls work with both normal audio and the embedded player.
+
+- Paste a YouTube video or playlist link and press the play button. **Saved videos** lists YouTube references in your library. **Browse YouTube** opens the full site in a separate tab.
+- Use **Add to queue** or **Add to playlist** under the video. Closing the panel stops the embedded player and leaves regular audio alone.
+- **Video to MP3** has its own source selector. Choose **My file** to convert a browser-readable file locally, or **Direct link** for an authorized media file, then click **Download MP3**. This saves a download without adding a copy to the Cadence library. YouTube links only work in the player.
+
+## Built-in ad filtering
+
+Filtering starts on. Use **YouTube → Ad blocker → Block known ad servers** to change it. Cadence remembers this preference in the current browser profile.
+
+| Where you run Cadence | Requests covered by the built-in filter |
+| --- | --- |
+| Local web app | Cadence page requests, link imports, audio preparation and server redirects |
+| Desktop window | All of the above plus requests from embedded players in that window |
+
+Ordinary web pages cannot control network requests made inside a cross-origin YouTube player. To include the player, run Cadence in its own desktop window. Install Playwright and Chromium once in your Python environment.
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
 ```
 
-Then, paste the template to line 15 and fill in the blanks.
+If Chromium is already on your PATH as `chromium` or you set `CHROMIUM` to the path of its executable, you can skip the browser installation. Start the desktop window from this directory with
 
-<img width="1032" alt="edit-githuboctocat-index" src="https://user-images.githubusercontent.com/18093541/63132339-c3a2d300-bf8e-11e9-8222-59c2702f6c42.png">
+```sh
+python3 server.py --desktop
+```
 
+Desktop mode starts the local server itself. Stop any previous server on that port or choose another with `--port`. It needs a graphical desktop and a sandbox-capable Chromium installation. It uses a dedicated profile in `~/.cadence/browser`, so existing playlists, preferences and offline copies from other browser profiles stay separate. Closing the Cadence window ends this session.
 
-When you’re done, scroll down to the `Commit changes` section near the bottom of the edit page. Add a short message explaining your change, like "Add my introduction", then click `Commit changes`.
+Cadence checks the six advertising domains in `adblock/rules.json` and their subdomains. The desktop counter reports blocked requests in that window. A single ad can make several requests. Ads served from other hosts or delivered with the video may still play. Filtering leaves playlist entries intact and cannot enable YouTube downloads. If a video stops working, turn filtering off and reopen the video.
 
+### Optional extension for regular tabs
 
-<img width="1030" alt="add-my-username" src="https://user-images.githubusercontent.com/18093541/63131801-efbd5480-bf8c-11e9-9806-89273f027d16.png">
+The extension remains available under **YouTube → Ad blocker → Optional browser extension** in the local web app. It runs independently of the built-in switch. On Chrome or Chromium 145+ with unpacked extensions allowed, open `chrome://extensions`, enable **Developer mode** and choose **Load unpacked**. Select the repository’s `adblock/` directory or the extracted ZIP folder, then refresh Cadence. Manage it from that same browser page. Its rules cover YouTube embeds on `127.0.0.1` and `localhost`, including other applications on those hosts.
 
-Once you click `Commit changes`, your changes will automatically be published on your GitHub Pages website. Refresh the page to see your new changes live in action.
+## Supported links
 
-:tada: You just made your first commit! :tada:
+| Paste a link to | What happens |
+| --- | --- |
+| A public MP3, M4A, WAV, Ogg, FLAC, MP4, WebM or similar file | Cadence saves the URL. At playback FFmpeg prepares the first audio stream. |
+| A public page containing standard HTML audio, video or direct Open Graph media | Cadence reads the page and saves a reference. A single-media page is checked again at play time. Multiple media elements form a playlist. |
+| A UTF-8 M3U, non-HLS M3U8, PLS or RSS/Atom podcast feed | Cadence creates a playlist from the listed files or enclosures. Relative paths resolve against the published document. |
+| A YouTube video, Short, YouTube Music or playlist link | The official visible YouTube player loads on play. Links with a valid `list` parameter select the playlist. Remove that parameter to import just the video. |
 
-## Extra Credit: Keep on building!
+YouTube playlists start as one linked entry. When the player returns up to 300 video IDs, Cadence expands them into songs and fills in titles as you play them. Otherwise the playlist stays in the embedded player. YouTube controls availability, advertising, buffering and embedding permissions. Playback requires internet access and may require an extra click. YouTube items have no MP3 or offline option.
 
-Change the placeholder Octocat gif on your GitHub Pages website by [creating your own personal Octocat emoji](https://myoctocat.com/build-your-octocat/) or [choose a different Octocat gif from our logo library here](https://octodex.github.com/). Add that image to line 12 of your `index.html` file, in place of the `<img src=` link.
+Use only links you have permission to play or convert. Private pages, subscription catalogs, DRM, HLS and sites requiring their own JavaScript players are unsupported outside the official YouTube integration. The backend does not sign into hosts or reuse browser cookies. Avoid sensitive links, since full source URLs can be saved in the library. An expired or deleted source may need to be imported again.
 
-Want to add even more code and fun styles to your GitHub Pages website? [Follow these instructions](https://github.com/github/personal-website) to build a fully-fledged static website.
+## Temporary and offline storage
 
-![octocat](./images/create-octocat.png)
+- The browser sends a link to `POST /api/resolve` to read track or playlist details. Recognized direct file URLs and YouTube IDs need no remote lookup. For other URLs Cadence inspects the response type and reads supported pages or playlist documents.
+- Selecting a remote file calls `POST /api/audio`. Only the requested file is prepared. Cadence buffers the complete selected file before playback, so large videos can take time to start. Click the loading spinner to cancel. A skip cancels pending playback as well.
+- The server uses an anonymous in-memory file on Linux or an automatically deleted temporary file on other platforms. It sends the prepared MP3 with `Cache-Control: no-store`. Cadence releases the browser playback URL on track change, completion or page exit. Pausing keeps it available for seeking. The app shell cache excludes the media API.
+- **Save offline** stores a separate copy in this browser. **Remove offline copy** retains the source. **Export MP3** writes an ordinary download. Importing a local file explicitly saves its audio offline. Keep originals since clearing browser data or storage eviction can remove the library and downloads.
 
-## Everything you need to know about GitHub
+## Limits and networking
 
-Getting started is the hardest part. If there’s anything you’d like to know as you get started with GitHub, try searching [GitHub Help](https://help.github.com). Our documentation has tutorials on everything from changing your repository settings to configuring GitHub from your command line.
+The backend accepts public HTTP and HTTPS URLs on standard ports. It checks destinations and redirects, pins validated public IPs and restricts FFmpeg to a supplied descriptor. Limits are 300 playlist entries, 2 MiB per document, 128 MiB per source and 64 MiB per audio output. Up to three backend jobs can run at once.
+
+On a managed network that requires a trusted HTTP CONNECT proxy, set `HTTPS_PROXY` and pass `--proxy-host media.example.org` for each approved HTTPS source, redirect and CDN hostname. Only those exact hosts delegate DNS and public-address enforcement to the proxy. Use this option only with a proxy that blocks private destinations. Network policy must also permit the hosts. YouTube playback uses the browser’s own network access.
+
+## Verify
+
+```sh
+python3 -m unittest
+python3 smoke_test.py
+python3 converter_smoke.py
+python3 converter_smoke.py --mac-storage
+python3 test_desktop.py
+```
+
+The unit and API tests use FFmpeg and FFprobe with synthetic media. The optional browser tests need Python Playwright and Chromium on PATH or its executable in `CHROMIUM`. They check playlist loading, skipping, cancellation, object URL cleanup, simulated YouTube controls, panel layout and actions, file export, direct library downloads, track selection and offline replay. The desktop test exercises blocking in a simulated cross-origin player, permitted player assets, deceptive lookalike domains and saved toggle settings. Tests make no live media requests.
+
+Seven original synthesized previews run locally via `sound.js`. Icons come from lucide-static. The Converter uses FFmpeg on the loopback server. Browser-only encoding uses @breezystack/lamejs. See `vendor/` for licenses.

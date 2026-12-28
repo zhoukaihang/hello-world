@@ -1,0 +1,71 @@
+const version = "cadence-shell-v7";
+const files = [
+  "./",
+  "index.html",
+  "styles.css",
+  "app.js",
+  "converter.js",
+  "converter.css",
+  "filter.js",
+  "adblock/rules.json",
+  "links.js",
+  "youtube.js",
+  "panel.js",
+  "sound.js",
+  "icons.svg",
+  "vendor/lamejs.js",
+  ...Array.from({ length: 8 }, (_, i) => "images/" + i + ".jpg"),
+];
+const urls = files.map((f) => new URL(f, self.registration.scope).href);
+self.addEventListener("install", (event) =>
+  event.waitUntil(caches.open(version).then((cache) => cache.addAll(urls))),
+);
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      caches.delete("cadence-shell-v1"),
+      caches.delete("cadence-shell-v2"),
+      caches.delete("cadence-shell-v3"),
+      caches.delete("cadence-shell-v4"),
+      caches.delete("cadence-shell-v5"),
+      caches.delete("cadence-shell-v6"),
+    ]),
+  );
+});
+// Only the app's own cross-origin requests reach this worker. A third-party
+// player's document has a different origin and needs the desktop page filter.
+let adHosts;
+async function external(request, hostname) {
+  const cache = await caches.open(version);
+  if (!adHosts) {
+    const rules = await cache.match("./adblock/rules.json");
+    if (rules) {
+      adHosts = (await rules.json())
+        .filter((rule) => rule.action.type === "block")
+        .flatMap((rule) => rule.condition.requestDomains);
+    }
+  }
+  if (
+    adHosts?.some((host) => hostname === host || hostname.endsWith("." + host))
+  ) {
+    const settings = await caches.open("cadence-settings");
+    if (!(await settings.match("./filter-disabled"))) return Response.error();
+  }
+  return fetch(request);
+}
+
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (
+    url.origin !== self.location.origin &&
+    ["http:", "https:"].includes(url.protocol)
+  ) {
+    event.respondWith(external(event.request, url.hostname.replace(/\.$/, "")));
+  } else if (urls.includes(event.request.url))
+    event.respondWith(
+      fetch(event.request).catch(async () =>
+        (await caches.open(version)).match(event.request),
+      ),
+    );
+});

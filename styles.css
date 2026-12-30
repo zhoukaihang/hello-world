@@ -17,6 +17,7 @@ body {
     sans-serif;
 }
 button,
+textarea,
 input {
   font: inherit;
   color: inherit;
@@ -25,6 +26,7 @@ input {
   min-width: 0;
 }
 button,
+#findSong,
 label,
 strong,
 header,
@@ -151,12 +153,14 @@ main {
 header {
   height: 88px;
 }
+#findSong,
 label,
 .headerActions button,
 .actions button:not(.primary) {
   background: #ffffff0e;
   border: 1px solid #ffffff1f;
 }
+#findSong,
 label {
   background: #100c144d;
   padding: 0 14px;
@@ -166,6 +170,29 @@ label {
   width: min(360px, 55%);
   min-width: 0;
 }
+#findSong {
+  padding-right: 4px;
+  gap: 8px;
+}
+#findSong:focus-within {
+  border-color: var(--red);
+}
+#findSong button {
+  color: #160c10;
+  background: var(--red);
+  border-radius: 50%;
+  padding: 7px;
+  flex: none;
+}
+#findSong button svg {
+  width: 17px;
+  height: 17px;
+}
+#songNotice {
+  font-size: 14px;
+  margin: 0 0 12px;
+}
+#findSong input,
 label input {
   outline: none;
   width: 100%;
@@ -376,6 +403,10 @@ dialog button.close {
   float: right;
   width: auto;
 }
+dialog textarea {
+  resize: vertical;
+}
+dialog textarea,
 dialog input {
   width: 100%;
   padding: 14px;
@@ -833,6 +864,13 @@ label.filterSetting {
   position: absolute;
   inset: 0;
 }
+#videoStage:has(.spotify) {
+  aspect-ratio: auto;
+  min-height: 352px;
+}
+#video.spotify > div:empty::before {
+  content: "Loading Spotify…";
+}
 #video > div:empty::before {
   content: "Loading YouTube…";
   position: absolute;
@@ -985,6 +1023,21 @@ label.filterSetting {
   opacity: 0;
   cursor: pointer;
 }
+.mp3Quality {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  color: #ded8e7;
+  font-size: 14px;
+}
+#mp3Rate {
+  font: inherit;
+  padding: 7px 10px;
+  background: #100f14;
+  border: 1px solid #ffffff21;
+  border-radius: 8px;
+}
 #downloadMP3 {
   width: 100%;
   font-size: 14px;
@@ -1086,3 +1139,264 @@ label.filterSetting {
     font-size: 12px;
   }
 }
+
+#songTools:not([hidden]),
+#catalogSearch,
+#recordings li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+#songTools {
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+#songNotice {
+  margin: 0;
+  flex: 1 1 240px;
+}
+#browsePopular,
+#browseRecordings,
+#recordings button {
+  flex: none;
+  width: auto;
+  font-size: 14px;
+  color: #ff9aaa;
+  background: #ff637a17;
+  padding: 10px 12px;
+  gap: 7px;
+}
+#browsePopular:hover,
+#browseRecordings:hover,
+#recordings button:hover {
+  background: #ff637a30;
+}
+dialog:has(#catalogSearch) {
+  width: min(620px, 94vw);
+}
+#catalogFilter {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--dim);
+}
+#catalogSource {
+  font: inherit;
+  padding: 8px 12px;
+  color: white;
+  background: #302e38;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+#catalogSearch input { min-width: 0; }
+#catalogSearch button {
+  width: auto;
+  margin: 0;
+  height: 44px;
+  padding-inline: 18px;
+}
+#recordings {
+  margin: 0;
+  padding: 0;
+  max-height: 46vh;
+  overflow: auto;
+}
+#recordings li {
+  border-top: 1px solid var(--line);
+  padding: 14px 4px;
+  justify-content: space-between;
+}
+#recordings a {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+#recordings a:hover {
+  text-decoration: underline;
+}
+#recordings span {
+  display: block;
+  color: var(--dim);
+  margin-top: 6px;
+  font-size: 13px;
+}
+#recordings .saved button {
+  background: #ffffff0c;
+  color: white;
+}
+
+#downloadFolder {
+  margin-bottom: 18px;
+  font-size: 14px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+#downloadFolder button {
+  display: inline-flex;
+  color: var(--red);
+  margin-left: 6px;
+}
+#playlistMatches:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 22px;
+}
+#playlistMatches > div, .recordingActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#playlistMatches > div {
+  justify-content: space-between;
+  background: #ffffff0a;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px;
+  overflow-wrap: anywhere;
+}
+#playlistMatches button:last-child {
+  flex: none;
+  color: var(--red);
+}
+#recordings button[hidden] {
+  display: none;
+}
+.actions button:disabled, #playlistMatches button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 500px) {
+  #recordings li {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+#recordings li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.chartActions {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  text-align: right;
+}
+#recordings .chartActions svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: -2px;
+}
+#recordings .chartActions a {
+  color: #ff9aaa;
+  font-size: 14px;
+  padding: 4px;
+}
+@media (max-width: 500px) {
+  #recordings li:has(.chartActions) {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .chartActions {
+    display: flex;
+    flex-wrap: wrap;
+    text-align: left;
+  }
+}
+.chartActions summary {
+  cursor: pointer;
+  font-size: 13px;
+  padding: 4px;
+}
+#recordings .chartActions a {
+  display: block;
+}
+dialog .releaseLink {
+  display: block;
+  color: #ff9aaa;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+dialog select[aria-label="Store country"] {
+  background: #25242b;
+  color: inherit;
+  border: 1px solid #666;
+  padding: 8px;
+  border-radius: 6px;
+}
+
+/* Playlist sources and recovery after an embedded player error */
+.sourceBar, #sourceTabs, #recovery:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.sourceBar { justify-content: space-between; }
+#sourceTabs {
+  background: #100f1580;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  gap: 2px;
+}
+.sourceBar button, #recovery button, .row .trackSource {
+  font-size: 13px;
+  gap: 7px;
+  padding: 9px 12px;
+  color: #e3dce7;
+}
+#sourceTabs span { font-weight: 400; color: #b6afbd; }
+#sourceTabs [aria-pressed=true] { color: #fff; background: #ffffff20; }
+#sourceTabs [aria-pressed=true] span { color: #ff9aaa; }
+#matchMusic, #recovery button { color: #ffacb9; background: #ff637a15; }
+#matchMusic:hover, #recovery button:hover { background: #ff637a30; }
+#matchMusic[hidden], #recovery button[hidden] { display: none; }
+#sourceHint { color: #c4bdca; font-size: 13px; margin: 10px 0 15px; }
+.row .trackSource {
+  justify-self: start;
+  max-width: 100%;
+  padding-left: 0;
+  font-weight: 500;
+}
+.row .trackSource svg { vertical-align: middle; width: 15px; height: 15px; margin-right: 6px; }
+.row .trackSource.onDevice { color: #8adbc1; }
+.row .trackSource:hover { text-decoration: underline; }
+.compactSource { display: none; color: #e4dce8; }
+@media (max-width: 950px) {
+  .compactSource { display: inline; }
+}
+@container (max-width: 590px) {
+  .compactSource { display: inline; }
+}
+@media (max-width: 500px) {
+  .sourceBar button { padding: 9px; font-size: 12px; gap: 4px; }
+}
+
+#spotifyMatches[hidden] { display: none; }
+#spotifyMatches {
+  background: #72e4ba14;
+  color: #a1ebce;
+}
+#spotifyMatches:hover { background: #72e4ba26; }
+#spotifyMatches span { font-weight: 400; }
+.serviceSearches {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: 6px;
+  margin-block: 10px;
+}
+.serviceSearches a.releaseLink {
+  padding: 10px;
+  font-size: 14px;
+  color: #f5ecf4;
+  background: #ffffff0b;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.serviceSearches a.releaseLink:hover { background: #ffffff18; }

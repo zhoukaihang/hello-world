@@ -22,27 +22,43 @@
     </aside>
     <main>
       <header>
-        <label
-          ><i data-i="search"></i
-          ><input
+        <form id="findSong" role="search">
+          <i data-i="search"></i>
+          <input
             id="search"
-            placeholder="Search"
-            aria-label="Search your library"
+            placeholder="Song, playlist or YouTube link"
+            aria-label="Search songs, playlists or public-domain recordings"
             type="search"
-        /></label>
+            enterkeyhint="go"
+            maxlength="160"
+            required
+          />
+          <button aria-label="Find and play" title="Find and play">
+            <i data-i="play"></i>
+          </button>
+        </form>
         <div class="headerActions">
           <button id="importBtn"><i data-i="link"></i>Import link</button>
           <button
             id="openVideoPanel"
             aria-expanded="false"
             aria-controls="videoPanel"
-            aria-label="YouTube"
-            title="YouTube and MP3 tools"
+            aria-label="Play link"
+            title="Play YouTube or Spotify links"
           >
-            <i data-i="youtube"></i><span>YouTube</span>
+            <i data-i="play"></i><span>Play link</span>
           </button>
         </div>
       </header>
+      <div id="songTools" hidden>
+        <button id="browseRecordings" type="button">
+          <i data-i="search"></i>Find recordings
+        </button>
+        <button id="browsePopular" type="button">
+          <i data-i="music"></i>Popular songs
+        </button>
+        <p id="songNotice" role="status"></p>
+      </div>
       <div id="collection">
         <section>
           <div id="art"><img id="cover" alt="" /></div>
@@ -60,6 +76,20 @@
             </div>
           </div>
         </section>
+        <div id="playlistMatches" hidden></div>
+        <div id="downloadFolder" hidden></div>
+        <div id="sources" hidden>
+          <div class="sourceBar">
+            <div id="sourceTabs" role="group" aria-label="Filter playback sources">
+              <button data-source="all" aria-pressed="true">All <span></span></button>
+              <button data-source="local" aria-pressed="false">Local <span></span></button>
+              <button data-source="youtube" aria-pressed="false">YouTube <span></span></button>
+            </div>
+            <button id="spotifyMatches" hidden><i data-i="music"></i>Spotify matches <span></span></button>
+            <button id="matchMusic"><i data-i="plus"></i>Add local music</button>
+          </div>
+          <p id="sourceHint"></p>
+        </div>
         <div class="row heading">
           <span>#</span><span>Title</span><span class="album">Album</span
           ><span></span><i data-i="clock-3"></i>
@@ -85,17 +115,9 @@
           </svg>
         </div>
         <form id="convertForm" novalidate>
-          <div class="convertTabs" role="group" aria-label="Conversion source">
-            <button type="button" id="convertRemote" aria-pressed="true">
-              <i data-i="link"></i>From link
-            </button>
-            <button type="button" id="convertLocal" aria-pressed="false">
-              <i data-i="file-up"></i>Local file
-            </button>
-          </div>
           <div class="convertBody">
             <div id="linkSource">
-              <label for="convertLink">Audio or video link</label>
+              <label for="convertLink">Audio or video source</label>
               <div class="urlBox">
                 <i data-i="link"></i>
                 <input
@@ -103,7 +125,7 @@
                   id="convertLink"
                   autocomplete="off"
                   spellcheck="false"
-                  placeholder="Paste an audio or video URL"
+                  placeholder="Paste a link"
                 />
                 <button type="button" id="convertPaste">Paste</button>
                 <button
@@ -114,25 +136,29 @@
                 >
                   <i data-i="x"></i>
                 </button>
+                <button id="convertLocal" type="button">
+                  <i data-i="file-up"></i>Browse
+                </button>
               </div>
+              <p class="sourceHint" id="exportName" hidden></p>
               <div id="convertSelection" hidden>
                 <label for="convertTrack">Playlist item</label>
                 <select id="convertTrack"></select>
               </div>
               <p class="sourceHint" id="linkHint">
-                Direct media links, supported pages and playlists
+                Paste a direct file link or a page with downloadable media. Files up to 128 MiB. Streaming links use the player.
               </p>
             </div>
             <div id="fileSource" hidden>
+              <button id="convertRemote" type="button"><i data-i="x"></i>Remove file</button>
               <label for="convertFile" id="convertDrop">
                 <i data-i="file-up"></i>
                 <span id="convertFileName"
                   >Drop a file here or <u>browse</u></span
                 >
-                <span id="convertFileSize">Audio or video up to 128 MB</span>
+                <span id="convertFileSize">Any supported media file up to 128 MiB</span>
                 <input
                   type="file"
-                  accept="audio/*,video/*,.mkv,.flac,.ogg,.m4a,.webm"
                   id="convertFile"
                   aria-label="Choose audio or video file"
                 />
@@ -171,12 +197,12 @@
               MP3 copy.
             </p>
             <div class="convertActions">
-              <button type="submit" id="convertStart">
-                <i data-i="convert"></i>Extract audio
-              </button>
               <button type="submit" class="primary" id="convertSave">
                 <i data-i="arrow-down-to-line"></i
-                ><span>Download to Library</span>
+                ><span>Convert &amp; save</span>
+              </button>
+              <button type="submit" id="convertStart">
+                <i data-i="convert"></i>Extract audio
               </button>
               <button type="button" id="convertCancel" hidden>
                 <i data-i="x"></i>Cancel
@@ -184,8 +210,12 @@
             </div>
             <div class="convertNotice">
               <p role="status" id="convertStatus"></p>
+              <input id="videoExport" type="file" hidden />
+              <button type="button" id="attachExport" hidden>
+                <i data-i="file-up"></i>Use my exported file
+              </button>
               <button type="button" id="convertWatch" hidden>
-                <i data-i="youtube"></i>Play in YouTube panel
+                <i data-i="play"></i>Play in panel
               </button>
             </div>
           </div>
@@ -224,8 +254,8 @@
               a time.
             </p>
             <p>
-              YouTube links open in the player. Spotify and Apple Music links
-              can’t be exported.
+              For a YouTube video, attach your own exported file and save its MP3
+              to reuse it by link. Streaming players provide playback only.
             </p>
           </details>
         </div>
@@ -238,14 +268,14 @@
       hidden
     >
       <div class="panelHeading">
-        <h2 id="panelHeading"><i data-i="youtube"></i>YouTube</h2>
+        <h2 id="panelHeading"><i data-i="music"></i>Play link</h2>
         <button id="blockerHelp" aria-haspopup="dialog" hidden>
           <i data-i="shield"></i>Ad blocker
         </button>
         <button
           id="closeVideo"
-          title="Close YouTube panel"
-          aria-label="Close YouTube panel"
+          title="Close player panel"
+          aria-label="Close player panel"
         >
           <i data-i="x"></i>
         </button>
@@ -255,25 +285,30 @@
         <input
           type="url"
           id="videoLink"
-          placeholder="Video or playlist link"
-          aria-label="YouTube video or playlist link"
+          placeholder="YouTube or Spotify URL"
+          aria-label="YouTube or Spotify link"
           required
         />
         <button
           id="playVideo"
           type="submit"
-          title="Play YouTube link"
-          aria-label="Play YouTube link"
+          title="Play link now"
+          aria-label="Play link now"
         >
           <i data-i="play"></i>
         </button>
       </form>
       <p id="videoStatus" class="panelStatus" role="status"></p>
+      <div id="recovery" hidden>
+        <button id="retryVideo">Retry</button>
+        <button id="skipVideo">Next</button>
+        <button id="connectVideo"><i data-i="music"></i>Use my file</button>
+      </div>
       <div id="videoStage">
         <div id="videoEmpty">
           <i data-i="video"></i>
-          <b>Play a YouTube video</b>
-          <span>Paste a link above to get started</span>
+          <b>YouTube &amp; Spotify</b>
+          <span>Paste a song or playlist link to play it now</span>
         </div>
         <div id="video" hidden></div>
       </div>
@@ -284,8 +319,8 @@
             id="videoSource"
             target="_blank"
             rel="noopener noreferrer"
-            title="Open on YouTube"
-            aria-label="Open on YouTube"
+            title="Open original link"
+            aria-label="Open original link"
             ><i data-i="external-link"></i
           ></a>
         </div>
@@ -297,7 +332,7 @@
         </div>
       </div>
       <div class="videoTools">
-        <button id="videoLibrary"><i data-i="library"></i>Saved videos</button>
+        <button id="videoLibrary"><i data-i="library"></i>Saved links</button>
         <a
           target="_blank"
           rel="noopener noreferrer"
@@ -306,10 +341,10 @@
         ></a>
       </div>
       <form id="mp3Form">
-        <h3>Video to MP3</h3>
+        <h3>File or link to MP3</h3>
         <p>
-          Use a file you own or have permission to convert. YouTube playback is
-          online only.
+          Use a file you own or have permission to convert. YouTube and Spotify
+          are for online playback only.
         </p>
         <div class="sourceChoice" role="group" aria-label="MP3 source">
           <button id="useFile" type="button" aria-pressed="true">
@@ -320,22 +355,30 @@
           </button>
         </div>
         <div id="filePick">
-          <i data-i="folder-open"></i><span id="fileName">Choose a video</span>
+          <i data-i="folder-open"></i><span id="fileName">Choose audio or video</span>
           <input
             type="file"
-            accept="video/*,audio/*"
             id="mp3File"
-            aria-label="Choose a video for MP3 conversion"
+            aria-label="Choose audio or video for MP3 conversion"
           />
         </div>
         <input
           type="url"
           id="mp3Link"
-          placeholder="Direct video file URL"
-          aria-label="Direct video file URL"
+          placeholder="Direct audio or video URL"
+          aria-label="Direct audio or video URL"
           hidden
           disabled
         />
+        <div class="mp3Quality">
+          <span>MP3 bitrate</span>
+          <select id="mp3Rate" aria-label="MP3 bitrate">
+            <option value="128">128 kbps</option>
+            <option value="192">192 kbps</option>
+            <option value="256">256 kbps</option>
+            <option value="320" selected>320 kbps</option>
+          </select>
+        </div>
         <button id="downloadMP3" class="primary" type="submit" disabled>
           <i data-i="download"></i><span>Download MP3</span>
         </button>

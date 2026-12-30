@@ -8,13 +8,17 @@ fi
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 url=http://127.0.0.1:8000
+entry="$url"
+if [[ "$1" =~ ^[A-Za-z0-9_-]{2,128}$ ]]; then
+    entry="$url/#playlist=$1"
+fi
 cadence_ready() {
     [[ "$(curl --noproxy '*' -fs --max-time 1 "$url/api/status")" == '{"cadence": true}' ]]
 }
 
 if cadence_ready; then
     echo "Cadence is already running at $url"
-    open "$url"
+    open "$entry"
     exit $?
 fi
 
@@ -32,7 +36,7 @@ echo "Keep this Terminal window open while listening. Press Control-C here to st
 (
     for attempt in {1..50}; do
         if cadence_ready; then
-            open "$url" || echo "Open $url in your browser."
+            open "$entry" || echo "Open $entry in your browser."
             exit
         fi
         sleep 0.2

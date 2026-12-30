@@ -92,6 +92,23 @@ def validate_url(url: str, *, filter_ads=False) -> str:
     return urlunsplit((parts.scheme, host, path, query, ""))
 
 
+def check_media_source(url):
+    """Keep playback-only services out of media requests, even on redirects."""
+    host = urlsplit(url).hostname.lower().rstrip(".")
+
+    def within(*domains):
+        return any(host == domain or host.endswith("." + domain) for domain in domains)
+
+    if within("youtube.com", "youtube-nocookie.com", "youtu.be", "googlevideo.com"):
+        raise LinkError("YouTube links play in the embedded player only.")
+    if within("spotify.link", "spotify.app.link"):
+        raise LinkError("Open the short link and copy its full open.spotify.com URL.")
+    if within("spotify.com", "scdn.co", "spotifycdn.com"):
+        raise LinkError("Spotify links play in the embedded player only.")
+    if within("music.apple.com"):
+        raise LinkError("Subscription catalogs are unsupported. Use a public media page or playlist.")
+
+
 class _Connection(http.client.HTTPConnection):
     def connect(self):
         # Validate *all* answers before connecting. Use the exact sockaddr
@@ -148,12 +165,13 @@ def _connection(parts, port):
 
 
 @contextmanager
-def open_remote(url: str, method="GET", *, filter_ads=True):
+def open_remote(url: str, method="GET", *, filter_ads=True, allow_redirects=True):
     """Yield (final URL, response). Callers limit bytes and overall read time."""
     if method not in ("GET", "HEAD"):
         raise LinkError("Unsupported request method.")
     url = validate_url(url, filter_ads=filter_ads)
     for _ in range(_REDIRECTS + 1):
+        check_media_source(url)
         parts = urlsplit(url)
         target = urlunsplit(("", "", parts.path, parts.query, ""))
         port = 443 if parts.scheme == "https" else 80
@@ -185,6 +203,8 @@ def open_remote(url: str, method="GET", *, filter_ads=True):
 
             with response:
                 if response.status in (301, 302, 303, 307, 308):
+                    if not allow_redirects:
+                        raise LinkError("Unexpected redirect from the recording catalog.")
                     location = response.getheader("Location")
                     if not location:
                         raise LinkError("The media host sent an incomplete redirect.")

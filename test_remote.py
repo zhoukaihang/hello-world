@@ -54,6 +54,32 @@ class RemoteTests(unittest.TestCase):
             self.fail("blocked host")
         connection.assert_not_called()
 
+    def test_playback_only_redirect_is_rejected_before_second_connection(self):
+        self.responses(b"302 Found\r\nLocation: https://open.spotify.com/file.mp3\r\n\r\n")
+        with self.assertRaisesRegex(LinkError, "Spotify"), open_remote("https://media.test/"):
+            self.fail("Unexpected connection to playback host")
+        self.dns.assert_called_once()
+
+    def test_script_media_redirect_rechecked_without_ad_filter(self):
+        from media import extract_link
+
+        self.responses(
+            b"200 OK\r\nContent-Type: text/html\r\n\r\n<script>new Audio('/file.mp3')</script>",
+            b"302 Found\r\nLocation: https://open.spotify.com/track/example\r\n\r\n",
+        )
+        with self.assertRaisesRegex(LinkError, "Spotify"):
+            extract_link("https://media.test/show", filter_ads=False, discover=True)
+        self.assertEqual(self.dns.call_count, 2)
+
+    def test_catalog_request_cannot_redirect(self):
+        self.responses(b"302 Found\r\nLocation: https://example.org/file.wav\r\n\r\n")
+        with (
+            self.assertRaisesRegex(LinkError, "redirect"),
+            open_remote("https://media.test/", allow_redirects=False),
+        ):
+            self.fail("Unexpected catalog redirect")
+        self.dns.assert_called_once()
+
     def test_redirect_checks_the_request_filter(self):
         redirect = b"302 Found\r\nLocation: https://cdn.doubleclick.net/file\r\n\r\n"
         self.responses(redirect, redirect, b"200 OK\r\n\r\n")

@@ -10,7 +10,9 @@ from pathlib import Path
 # descriptor, even when the user supplies a URL or a filename with punctuation.
 DEMUXERS = (
     "mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,asf,flv,mpeg,mpegts,mxf,"
-    "ogg,rm,dv,nut,bink,smacker,wtv,gxf,ivf,4xm,roq,mp3,aac,wav,flac,aiff"
+    "ogg,rm,dv,nut,bink,smacker,wtv,gxf,ivf,4xm,roq,mp3,aac,wav,flac,aiff,"
+    "caf,au,w64,amr,ac3,eac3,dts,truehd,mlp,ape,wv,tta,mpc,mpc8,tak,"
+    "dsf,iff,ircam,nistsphere,sox,voc,oma,loas,smjpeg,swf,daud"
 )
 INPUT = [
     "-protocol_whitelist",
@@ -87,7 +89,7 @@ def run(command, source, timeout, message, *, cancelled=lambda: False, report=Fa
     return errors if report else data
 
 
-def list_tracks(source, cancelled):
+def list_tracks(source, cancelled, *, metadata=None):
     # Map all audio into FFmpeg's null muxer. Its output stream list establishes
     # the audio-only order used by 0:a:N, without another executable on Mac.
     report = run(
@@ -117,6 +119,16 @@ def list_tracks(source, cancelled):
         cancelled=cancelled,
         report=True,
     )
+    if metadata is not None:
+        header = report.split(b"Stream mapping:", 1)[0].decode("utf-8", "replace")
+        for name, value in re.findall(r"^ {4,8}(title|artist|album) +: (.+)$", header, re.I | re.M):
+            metadata[name.lower()] = value.strip()[:250]
+        duration = re.search(r"^  Duration: (\d+):(\d+):([\d.]+),", header, re.M)
+        if duration:
+            h, m, sec = duration.groups()
+            metadata["duration"] = int(h) * 3600 + int(m) * 60 + float(sec)
+        if "(attached pic)" in header:
+            metadata["picture"] = True
     output = report.rsplit(b"Output #0,", 1)[-1].decode("utf-8", "replace")
     tracks = []
     for match in re.finditer(
@@ -147,6 +159,7 @@ def encode(
     timeout=3600,
     limit=None,
     copy_mp3=False,
+    ffmpeg="ffmpeg",
 ):
     if fmt not in FORMATS or type(track) is not int or track < 1:
         raise ExtractionError("Choose a valid format and audio track.")
@@ -167,7 +180,7 @@ def encode(
     destination = ["-f", "mp3", "pipe:1"] if target is None else [str(target)]
     return run(
         [
-            "ffmpeg",
+            ffmpeg,
             "-nostdin",
             "-hide_banner",
             "-v",
@@ -230,4 +243,12 @@ def extract_bytes(source, *, fmt, track, bitrate, limit, cancelled, copy_mp3=Fal
         raise ExtractionError("This video has no readable audio.")
     if len(data) >= limit:
         raise ExtractionError(LIMIT_ERROR)
+    # The app bundle has FFmpeg but may not include FFprobe. Check exports
+    # before publishing them, leaving low-latency stream copies alone.
+    if fmt == "mp3" and not copy_mp3:
+        with tempfile.TemporaryFile() as output:
+            output.write(data)
+            streams = list_tracks(output, cancelled)
+        if len(streams) != 1 or streams[0]["codec"] != "mp3":
+            raise ExtractionError("Could not verify the converted MP3.")
     return data

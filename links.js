@@ -3,6 +3,32 @@ import { filtering } from "./filter.js";
 // Never fall back to a browser request after the backend rejects a link.
 export class LinkError extends Error {}
 
+export function isEmbedded(track) {
+  return !!(track?.videoId || track?.playlistId || track?.spotifyUri);
+}
+
+export function isPlayerHost(host) {
+  return /^(?:(?:www\.|m\.|music\.)?youtube\.com|(?:www\.)?(?:youtube-nocookie\.com|youtu\.be)|open\.spotify\.com)$/.test(host);
+}
+
+// Only send recognized player links from the panel and bulk playlist field.
+export async function resolvePlayerLink(raw, signal) {
+  let host;
+  try {
+    host = new URL(raw).hostname.toLowerCase().replace(/\.$/, "");
+  } catch {
+    throw new LinkError("Paste a complete YouTube or Spotify URL.");
+  }
+  if (["spotify.link", "spotify.app.link"].includes(host))
+    throw new LinkError("Open the short link and copy its full open.spotify.com URL.");
+  if (!isPlayerHost(host))
+    throw new LinkError("Paste a YouTube or Spotify link.");
+  const result = await resolveLink(raw, signal);
+  const [entry] = result.tracks;
+  if (!isEmbedded(entry)) throw new LinkError("Unsupported player link.");
+  return entry;
+}
+
 async function post(route, url, signal, bitrate) {
   let response;
   try {
@@ -98,15 +124,18 @@ async function staticLink(url, signal) {
   return { kind: "playlist", title: filename(url), tracks };
 }
 
-export async function resolveLink(raw, signal) {
-  let url;
+export function mediaURL(raw) {
   try {
-    url = http(raw.trim());
+    return http(raw.trim());
   } catch {
     throw new LinkError(
       "Paste a complete link starting with https:// or http://.",
     );
   }
+}
+
+export async function resolveLink(raw, signal) {
+  const url = mediaURL(raw);
   const response = await post("resolve", url, signal);
   return response ? response.json() : staticLink(url, signal);
 }

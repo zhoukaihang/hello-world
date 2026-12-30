@@ -3,6 +3,7 @@
 import io
 import json
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,23 @@ class ExtractAudioTests(unittest.TestCase):
         if bitrate:
             self.assertEqual(int(streams[0]["bit_rate"]), bitrate * 1000)
 
+    def test_audio_containers_detected_without_extensions(self):
+        import media
+        for fmt in ("caf", "au", "w64", "ac3", "wv"):
+            with self.subTest(fmt=fmt):
+                path = self.root / (fmt + ".bin")
+                subprocess.run([
+                    "ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                    "sine=duration=1", "-f", fmt, path,
+                ], check=True)
+                self.cli(path)
+                self.check_audio(path.with_suffix(".mp3"), "mp3", 192)
+                with path.open("rb") as source:
+                    data = media.convert_file(source, path.stat().st_size)
+                out = self.root / (fmt + "-app.mp3")
+                out.write_bytes(data)
+                self.check_audio(out, "mp3", 192)
+
     def test_default_output_and_no_clobber(self):
         self.cli(self.video)
         target = self.video.with_suffix(".mp3")
@@ -71,6 +89,16 @@ class ExtractAudioTests(unittest.TestCase):
         self.cli(self.video, success=False)
         self.cli(self.video, "-o", target, success=False)
         self.assertEqual(target.read_bytes(), b"existing file")
+
+    def test_high_quality_audio_input_and_custom_ffmpeg(self):
+        audio = self.root / "source.mp3"
+        self.cli(self.video, "-o", audio)
+        original = audio.read_bytes()
+        self.cli(audio, "--high-quality", "--ffmpeg", shutil.which("ffmpeg"))
+        self.assertEqual(audio.read_bytes(), original)
+        self.check_audio(self.root / "source-converted.mp3", "mp3", 320)
+        self.cli(audio, "--high-quality", "--bitrate", "192", success=False)
+        self.cli(audio, "--ffmpeg", self.root / "missing-ffmpeg", success=False)
 
     def test_track_numbers_and_original_packets(self):
         output = self.cli(self.video, "--list-tracks").lower()

@@ -4,12 +4,16 @@ import http.client
 import io
 import json
 import subprocess
+import tempfile
 import threading
 import unittest
 from contextlib import closing, contextmanager
+from pathlib import Path
 from unittest.mock import patch
 
 import media
+from downloads import Downloads
+from library_db import Library
 from server import Cadence, ThreadingHTTPServer
 
 HOST = "https://media.example.org"
@@ -96,15 +100,35 @@ def mp3_bitrate(data):
 
 
 @contextmanager
-def fixtures():
+def fixtures(download_folder=None):
     sources = {
         "/watch": ("text/html", PAGE),
+        "/js": ("text/html", (
+            b"<title>Studio take</title><script src='/unrelated.js'></script>"
+            b"<script>const path='/clip'; const player=document.createElement('video');"
+            b"player.src=path+'.mp4'; document.body.append(player);</script>"
+        )),
+        "/js-set": ("text/html", b"<script>new Audio('/clip.mp3'); new Audio('/clip.mp4');</script>"),
+        "/js-blocked": ("text/html", b"<script>new Audio('https://cdn.googlevideo.com/x.mp4')</script>"),
+        "/js-private": ("text/html", b"<script>new Audio('http://127.0.0.1/private.wav')</script>"),
+        "/js-only": ("text/html", b"<script>fetch('/config'); setupPlayer();</script>"),
+        "/download": ("text/html", (
+            b"<title>Field recording</title><meta name='author' content='Lee'>"
+            b"<a download href='/clip.mp4'>Get recording</a>"
+        )),
+        "/blocked": ("text/html", (
+            b"<a download href='https://cdn.googlevideo.com/clip.mp4'>Get file</a>"
+        )),
+        "/player": ("text/html", (
+            b"<video src='https://youtu.be/test1234567'></video>"
+        )),
         "/set.m3u": ("audio/x-mpegurl", LIST),
         "/mixed.m3u": ("audio/x-mpegurl", LIST + AD_LINK.encode() + b"\n"),
         "/clip.mp4": ("video/mp4", tone_video()),
         "/clip.mp3": ("audio/mpeg", tone_mp3()),
         "/invalid.mp4": ("video/mp4", b"not media"),
     }
+    sources["/file"] = sources["/clip.mp4"]
     requests = []
 
     @contextmanager
@@ -125,8 +149,10 @@ def fixtures():
 
     with (
         patch("media.open_remote", fake_remote),
+        tempfile.TemporaryDirectory() as temp,
         ThreadingHTTPServer(("127.0.0.1", 0), Cadence) as server,
     ):
+        server.downloads = Downloads(download_folder or temp, library=Library(temp))
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         try:
@@ -175,6 +201,39 @@ class ApiTests(unittest.TestCase):
                 return body
             return json.loads(body)
 
+    def test_downloads_require_local_request_and_specific_header(self):
+        body = json.dumps({"action": "list"})
+        self.post("downloads", body, "application/json", 403)
+        headers = {"X-Cadence-Library": "1"}
+        self.post("downloads", body, "application/json", 403,
+                  Origin="https://foreign.example", **headers)
+        index = self.post("downloads", body, "application/json", 200, **headers)
+        self.assertEqual(index["files"], [])
+
+    def test_library_origin_and_header(self):
+        body = json.dumps({"action": "load"})
+        self.post("library", body, "application/json", 403)
+        headers = {"X-Cadence-Library": "1"}
+        self.post("library", body, "application/json", 403,
+                  Origin="https://foreign.example", **headers)
+        result = self.post("library", body, "application/json", 200, **headers)
+        self.assertEqual(result["revision"], 0)
+
+    def test_scanned_m4a_uses_local_player_without_fetching(self):
+        def request(**payload):
+            return self.post("library", json.dumps(payload), "application/json", 200,
+                             **{"X-Cadence-Library": "1"})
+        music = Path(request(action="load")["music"])
+        music.mkdir(exist_ok=True)
+        source = music / "Local.m4a"
+        self.addCleanup(source.unlink, missing_ok=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1",
+                        "-metadata", "title=In the library", str(source)], check=True)
+        entry, = request(action="scan")["files"]
+        self.assertEqual(entry["title"], "In the library")
+        self.assertEqual(mp3_bitrate(request(action="read", id=entry["id"])), 256)
+        self.assertFalse(self.requests)
+
     def test_extract_rejects_invalid_options_and_playback_only_links(self):
         for name, value in [
             ("Format", "../mp3"),
@@ -191,6 +250,60 @@ class ApiTests(unittest.TestCase):
         self.api("extract", "https://youtu.be/test1234567", 422)
         self.api("extract", HOST + "/clip.mp4", 403, Origin="https://other.example")
         self.assertEqual(self.requests, [])
+
+    def discover(self, url, expected=200, discover=True):
+        return self.post(
+            "extract", json.dumps({"url": url, "discover": discover, "filterAds": False}),
+            "application/json", expected,
+        )
+
+    def test_discover_converts_single_response_and_waits_for_playlists(self):
+        self.assertEqual(mp3_bitrate(self.discover(HOST + "/file")), 192)
+        self.assertEqual(self.requests, [HOST + "/file"])
+        self.requests.clear()
+        self.assertEqual(mp3_bitrate(self.discover(HOST + "/download")), 192)
+        self.assertEqual(self.requests, [HOST + "/download", HOST + "/clip.mp4"])
+        self.requests.clear()
+        result = self.discover(HOST + "/set.m3u")
+        self.assertEqual(result["kind"], "playlist")
+        self.assertEqual(len(result["tracks"]), 2)
+        self.assertEqual(self.requests, [HOST + "/set.m3u"])
+
+    def test_scripted_page_retrieval(self):
+        item = self.api("resolve", HOST + "/js")["tracks"][0]
+        self.assertEqual(item, {"url": HOST + "/js", "title": "Studio take"})
+        self.assertEqual(self.requests, [HOST + "/js"])
+        self.requests.clear()
+        self.assertEqual(mp3_bitrate(self.discover(item["url"])), 192)
+        self.assertEqual(self.requests, [HOST + "/js", HOST + "/clip.mp4"])
+        self.requests.clear()
+        collection = self.discover(HOST + "/js-set")
+        self.assertEqual(collection["kind"], "playlist")
+        self.assertEqual(len(collection["tracks"]), 2)
+        self.assertEqual(self.requests, [HOST + "/js-set"])
+
+    def test_scripted_page_cannot_contact_restricted_hosts_or_execute_code(self):
+        for path in ("/js-blocked", "/js-private", "/js-only"):
+            with self.subTest(path=path):
+                self.requests.clear()
+                self.discover(HOST + path, 422)
+                self.assertEqual(self.requests, [HOST + path])
+
+    def test_discover_keeps_playback_restrictions(self):
+        self.discover(HOST + "/file", 400, discover="yes")
+        for url in (
+            "https://youtu.be/test1234567",
+            "https://open.spotify.com/track/0123456789ABCDEFGHIJKL",
+            "https://music.apple.com/track",
+            "https://127.0.0.1/test.mp4",
+        ):
+            with self.subTest(url=url):
+                self.discover(url, 422)
+        self.assertEqual(self.requests, [])
+        self.discover(HOST + "/blocked", 422)
+        result = self.discover(HOST + "/player")
+        self.assertEqual(result["tracks"][0]["videoId"], "test1234567")
+        self.assertEqual(self.requests, [HOST + "/blocked", HOST + "/player"])
 
     def test_extract_link_and_output_limits(self):
         self.assertEqual(mp3_bitrate(self.api("extract", HOST + "/watch")), 192)
@@ -384,6 +497,19 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(result["kind"], "playlist")
         self.assertEqual(result["tracks"][0]["playlistId"], "PL_testing")
         self.api("audio", link, 422)
+        self.assertEqual(self.requests, [])
+
+    def test_spotify_links_are_player_references_only(self):
+        identifier = "0123456789ABCDEFGHIJKL"
+        for kind in ("track", "album", "playlist"):
+            url = f"https://open.spotify.com/intl-fr/{kind}/{identifier}?si=test"
+            result = self.api("resolve", url)
+            track, = result["tracks"]
+            self.assertEqual(track["spotifyUri"], f"spotify:{kind}:{identifier}")
+            self.assertEqual(track["url"], f"https://open.spotify.com/{kind}/{identifier}")
+            self.api("audio", url, 422)
+        self.api("resolve", "https://open.spotify.com/track/bad", 422)
+        self.api("resolve", "https://spotify.link/example", 422)
         self.assertEqual(self.requests, [])
 
     def test_bad_and_cross_site_requests(self):

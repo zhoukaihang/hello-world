@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""List or extract a soundtrack from one video using FFmpeg and FFprobe 7+."""
+"""Convert a local audio/video file or an authorized media URL using FFmpeg and FFprobe 7+."""
 
 import argparse
 import http.client
@@ -29,12 +29,12 @@ from audio_extract import BITRATES, FORMATS, INPUT, ExtractionError, encode, run
 
 
 @contextmanager
-def open_video(value, remote):
+def open_input(value, remote):
     if not remote:
         path = Path(value).expanduser()
         if not path.is_file():
             raise ExtractionError(
-                "Choose an existing local video file or a public HTTP(S) media link."
+                "Choose a local audio or video file or a public HTTP(S) media link."
             )
         with path.open("rb") as source:
             yield source
@@ -50,14 +50,14 @@ def open_video(value, remote):
         raise ExtractionError(str(exc)) from None
     except http.client.HTTPException:
         raise ExtractionError(
-            "The video host ended the transfer unexpectedly."
+            "The media host ended the transfer unexpectedly."
         ) from None
 
 
-def probe(source, verify=False):
+def probe(source, ffprobe, verify=False):
     raw = run(
         [
-            "ffprobe",
+            ffprobe,
             "-v",
             "error",
             "-show_entries",
@@ -97,6 +97,8 @@ def destination(args, remote):
     if not target:
         base = Path("audio") if remote else Path(args.input).expanduser()
         target = base.with_suffix(suffix)
+        if not remote and base.suffix.lower() == suffix:
+            target = base.with_name(base.stem + "-converted" + suffix)
     if target.suffix.lower() != suffix:
         raise ExtractionError(
             f"Use an output filename ending in {suffix} for {fmt} audio."
@@ -110,7 +112,7 @@ def destination(args, remote):
     return target.absolute(), fmt
 
 
-def extract(source, track, stream, target, fmt, bitrate):
+def extract(source, track, stream, target, fmt, bitrate, ffmpeg, ffprobe):
     expected = FORMATS[fmt][2]
     # Publish only a verified file. Linking from the same directory cannot
     # overwrite another writer's output, even if it appeared during encoding.
@@ -118,9 +120,9 @@ def extract(source, track, stream, target, fmt, bitrate):
         dir=target.parent, prefix=".extract-audio-"
     ) as tmp:
         stage = Path(tmp) / ("audio" + FORMATS[fmt][0])
-        encode(source, stage, fmt, track, bitrate)
+        encode(source, stage, fmt, track, bitrate, ffmpeg=ffmpeg)
         with stage.open("rb") as result:
-            info = probe(result, verify=True)
+            info = probe(result, ffprobe, verify=True)
         streams = info.get("streams", [])
         if (
             len(streams) != 1
@@ -142,7 +144,7 @@ def extract(source, track, stream, target, fmt, bitrate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "input", metavar="INPUT", help="Video file or authorized, public media URL"
+        "input", metavar="INPUT", help="Audio/video file or authorized public media URL"
     )
     parser.add_argument(
         "-o",
@@ -155,6 +157,15 @@ def main():
         help="Infer from output extension, or use original for an MKA stream copy",
     )
     parser.add_argument(
+        "-f", "--ffmpeg", metavar="PATH",
+        help="Path to a trusted FFmpeg executable. Look for FFprobe beside it first.",
+    )
+    quality = parser.add_mutually_exclusive_group()
+    quality.add_argument(
+        "--high-quality", dest="bitrate", action="store_const", const=320,
+        help="Use the 320 kbps preset for MP3 or M4A",
+    )
+    quality.add_argument(
         "--bitrate",
         type=int,
         choices=BITRATES,
@@ -171,23 +182,27 @@ def main():
     args = parser.parse_args()
     if args.track < 1:
         parser.error("Audio track numbers start at 1.")
-    for tool in ("ffprobe", "ffmpeg"):
-        if not shutil.which(tool):
-            parser.error(
-                f"Missing {tool}. Install FFmpeg 7 or newer, including FFprobe."
-            )
+    ffmpeg = shutil.which(os.path.expanduser(args.ffmpeg or "ffmpeg"))
+    if not ffmpeg:
+        parser.error("Install FFmpeg 7+ or specify its executable with --ffmpeg.")
+    sibling = Path(ffmpeg).absolute().with_name(
+        "ffprobe.exe" if os.name == "nt" else "ffprobe"
+    )
+    ffprobe = shutil.which(str(sibling)) or shutil.which("ffprobe")
+    if not ffprobe:
+        parser.error("Install FFprobe 7+ alongside FFmpeg or on PATH.")
     remote = args.input.lower().startswith(("https://", "http://"))
     try:
         if not args.list_tracks:
             target, fmt = destination(args, remote)
-        with open_video(args.input, remote) as source:
+        with open_input(args.input, remote) as source:
             tracks = [
                 s
-                for s in probe(source).get("streams", [])
+                for s in probe(source, ffprobe).get("streams", [])
                 if s.get("codec_type") == "audio"
             ]
             if not tracks:
-                raise ExtractionError("This video has no audio tracks.")
+                raise ExtractionError("This file has no audio tracks.")
             if args.list_tracks:
                 for i, stream in enumerate(tracks, 1):
                     print(f"Track {i} · {describe(stream)}")
@@ -197,10 +212,11 @@ def main():
                     f"Audio track {args.track} unavailable. Found {len(tracks)} audio track(s)."
                 )
             extract(
-                source, args.track, tracks[args.track - 1], target, fmt, args.bitrate
+                source, args.track, tracks[args.track - 1], target, fmt, args.bitrate,
+                ffmpeg, ffprobe,
             )
     except subprocess.TimeoutExpired:
-        parser.exit(1, "Audio processing timed out. Try a shorter video.\n")
+        parser.exit(1, "Audio processing timed out. Try a shorter recording.\n")
     except (ExtractionError, OSError, ValueError) as exc:
         parser.exit(1, f"Could not extract audio. {exc}\n")
 

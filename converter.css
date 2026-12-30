@@ -8,7 +8,6 @@
   display: none;
 }
 .converterTitle,
-.convertTabs,
 .convertActions,
 .convertNotice,
 .converterFoot,
@@ -57,27 +56,14 @@
   outline: 2px dashed var(--red);
   outline-offset: 4px;
 }
-.convertTabs {
-  padding: 0 var(--inset);
-  border-bottom: 1px solid var(--outline);
-  gap: 32px;
+#convertLocal, #convertRemote {
+  color: #ff94a3;
+  gap: 6px;
+  font-size: 13px;
+  flex: none;
 }
-.convertTabs button {
-  font-size: 15px;
-  height: 64px;
-  padding: 0 2px;
-  gap: 9px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--dim);
-}
-.convertTabs button:hover {
-  color: white;
-}
-.convertTabs [aria-pressed="true"] {
-  color: var(--red);
-  border-bottom-color: var(--red);
+#convertRemote {
+  margin: 0 0 6px auto;
 }
 .convertBody {
   padding: var(--inset);
@@ -239,6 +225,7 @@
 #convertStatus:empty {
   display: none;
 }
+#attachExport,
 #convertWatch {
   color: #ff8b9c;
   padding: 8px 0;
@@ -337,14 +324,8 @@
   .converterTitle {
     min-height: 115px;
   }
-  .convertTabs {
-    gap: 20px;
-  }
-  .convertTabs button {
-    height: 54px;
-    font-size: 14px;
-    gap: 7px;
-  }
+  #convertLocal svg { display: none; }
+  #convertPaste { padding-inline: 8px; }
   .urlBox {
     gap: 6px;
     padding-inline: 9px;

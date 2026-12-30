@@ -172,6 +172,9 @@ class CadenceWindow(NS.NSObject):
             done(None)
             return
         panel = Mac.NSOpenPanel.openPanel()
+        folders = hasattr(options, "allowsDirectories") and options.allowsDirectories()
+        panel.setCanChooseDirectories_(folders)
+        panel.setCanChooseFiles_(not folders)
         panel.setAllowsMultipleSelection_(options.allowsMultipleSelection())
         done(panel.URLs() if panel.runModal() == Mac.NSModalResponseOK else None)
 

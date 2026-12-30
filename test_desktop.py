@@ -2,7 +2,9 @@
 
 import os
 import shutil
+import tempfile
 import threading
+from pathlib import Path
 import unittest
 from importlib.util import find_spec
 
@@ -40,10 +42,12 @@ class DesktopTests(unittest.TestCase):
     def test_filter_and_settings(self):
         from playwright.sync_api import expect, sync_playwright
 
+        from downloads import Downloads
         from desktop import attach_filter
         from server import Cadence, ThreadingHTTPServer
 
         server = self.enterContext(ThreadingHTTPServer(("127.0.0.1", 0), Cadence))
+        server.downloads = Downloads(Path(self.enterContext(tempfile.TemporaryDirectory())) / "Downloads")
         origin = f"http://127.0.0.1:{server.server_port}"
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()

@@ -43,6 +43,95 @@ class DocumentTests(unittest.TestCase):
         self.assertEqual((page["kind"], page["title"]), ("playlist", "Set"))
         self.assertEqual([t["title"] for t in page["tracks"]], ["First", "Second"])
 
+    def test_explicit_downloads_and_enclosures(self):
+        page = parse("""
+            <a href="ordinary.mp3">Other page</a>
+            <a download href="cover.png">Cover</a>
+            <a download href="concert.mp4?edition=2">Video</a>
+            <link rel="enclosure" href="concert.mp4?edition=2" type="video/mp4">
+            <link rel="alternate ENCLOSURE" href="track" type="audio/ogg">
+            <a download="talk.wav" href="/download/1" title="Talk"></a>
+        """)
+        self.assertEqual(page["kind"], "playlist")
+        self.assertEqual(page["tracks"], [
+            {"url": BASE + "concert.mp4?edition=2", "title": "concert"},
+            {"url": BASE + "track", "title": "track"},
+            {"url": "https://publisher.example/download/1", "title": "Talk"},
+        ])
+
+    def test_download_requires_media_and_public_destination(self):
+        for url in ("notes.pdf", "http://127.0.0.1/private.wav", "file:///clip.mp4"):
+            with self.subTest(url=url), self.assertRaises(LinkError):
+                parse(f'<a download href="{url}">File</a>')
+
+    def test_inline_player_elements(self):
+        page = parse("""
+            <base href="/events/"><video id="broadcast"></video>
+            <script type="module">
+              const root = "../files/"
+              document.addEventListener("DOMContentLoaded", () => {
+                const player = document.getElementById('broadcast')
+                player.setAttribute("src", root + "first.mp4")
+              })
+            </script>
+            <script>
+              const audio = new Audio("second.wav");
+              const other = document.createElement("audio");
+              other.src = "third.m4a";
+              document.querySelector("video").src = "/files/first.mp4";
+            </script>
+        """)
+        self.assertEqual(page["kind"], "playlist")
+        self.assertEqual([t["title"] for t in page["tracks"]], ["first", "second", "third"])
+        self.assertEqual(page["tracks"][0]["url"], "https://publisher.example/files/first.mp4")
+
+    def test_lazy_sources_and_constant_template(self):
+        page = parse("""
+            <audio><source data-src="song.wav"></audio>
+            <script>const folder = "album"; new Audio(`${folder}/sample.mp3`);</script>
+        """)
+        self.assertEqual([t["url"] for t in page["tracks"]], [BASE + "song.wav", BASE + "album/sample.mp3"])
+
+    def test_structured_player_sources(self):
+        page = parse("""
+            <script type="application/ld+json">
+            {"@graph":[{"@type":"WebPage","video":{"@type":"VideoObject",
+                "name":"Concert","contentUrl":"recording.mp4","embedUrl":"player"}},
+                {"@type":"ImageObject","contentUrl":"cover.jpg"}]}
+            </script>
+        """)
+        self.assertEqual(page["tracks"], [{"title": "Concert", "url": BASE + "recording.mp4"}])
+        configured = parse("""
+            <video title="Talk" data-setup='{"sources":[{"src":"a.mp4"},{"src":"b.mp4"}]}'></video>
+        """)
+        self.assertEqual(configured["tracks"], [{"title": "Talk", "url": BASE + "a.mp4"}])
+
+    def test_skip_unrelated_or_dynamic_scripts(self):
+        for markup in (
+            """<script src="/external.js">new Audio("ignored.mp3")</script>""",
+            """<script>/* new Audio('comment.mp3'); */ const text = "new Audio('fake.mp3')";</script>""",
+            """<script>if (false) { new Audio('unused.mp3'); }</script>""",
+            """<script>const x = document.createElement('img'); x.src = 'cover.jpg';</script>""",
+            """<script>const a = new Audio("prefix/" + getToken());</script>""",
+            """<script>const a = new Audio(`file-${dynamic}.mp3`);</script>""",
+            """<script>fetch('/api'); setupPlayer();</script>""",
+            """<script type="application/ld+json">{"@type":"AudioObject","embedUrl":"player"}</script>""",
+            """<script>""" + " " * 131072 + """new Audio("large.mp3")</script>""",
+        ):
+            with self.subTest(markup=markup[:80]), self.assertRaises(LinkError):
+                parse(markup)
+        page = parse("""<audio src="main.mp3"></audio><script>new Audio("other.mp3")</script>""")
+        self.assertEqual([t["title"] for t in page["tracks"]], ["main"])
+
+    def test_player_source_limits(self):
+        for src in ("http://127.0.0.1/x", "file:///test.mp4", "blob:https://example.org/id",
+                    "https://music.apple.com/a", "https://cdn.spotifycdn.com/test.mp3",
+                    "https://www.youtube.com/watch?v=test1234567", "index.m3u8", "dash.mpd"):
+            with self.subTest(src=src), self.assertRaises(LinkError):
+                parse(f'<script>new Audio("{src}")</script>')
+        with self.assertRaisesRegex(LinkError, str(MAX_TRACKS)):
+            parse('<script>' + 'new Audio("x.mp3");' * (MAX_TRACKS + 1) + '</script>')
+
     def test_open_graph(self):
         page = parse("""
             <meta property="og:title" content="A &amp; B">

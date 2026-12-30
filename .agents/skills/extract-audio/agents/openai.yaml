@@ -1,4 +1,4 @@
 interface:
   display_name: "Extract Audio"
-  short_description: "Save a video soundtrack as MP3 or original audio"
-  default_prompt: "Use $extract-audio to save the audio from my video as an MP3."
+  short_description: "Convert a file or authorized media link to verified audio"
+  default_prompt: "Use $extract-audio to convert my file or authorized media link to MP3."

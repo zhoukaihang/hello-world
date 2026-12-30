@@ -7,28 +7,10 @@ import time
 from contextlib import contextmanager
 from urllib.parse import parse_qs, urlsplit
 
-from audio_extract import ExtractionError, extract_bytes
-from catalog import filename, parse_document
-from remote import LinkError, open_remote, validate_url
+from audio_extract import ExtractionError, extract_bytes, list_tracks
+from catalog import MEDIA, filename, parse_document
+from remote import LinkError, check_media_source, open_remote, validate_url
 
-MEDIA = (
-    ".mp3",
-    ".wav",
-    ".aac",
-    ".m4a",
-    ".m4v",
-    ".mp4",
-    ".webm",
-    ".oga",
-    ".ogg",
-    ".opus",
-    ".flac",
-    ".mov",
-    ".mkv",
-    ".aiff",
-    ".avi",
-    ".mpg",
-)
 DOCUMENT_LIMIT = 2 * 1024 * 1024
 SOURCE_LIMIT = 128 * 1024 * 1024
 OUTPUT_LIMIT = 64 * 1024 * 1024
@@ -44,9 +26,23 @@ YOUTUBE = {
 }
 
 
-def youtube(url):
-    """Return official player IDs without accessing a video or its audio."""
+def player_reference(url):
+    """Return official player IDs without fetching media or contacting the provider."""
     parts = urlsplit(url)
+    if parts.hostname == "open.spotify.com":
+        match = re.fullmatch(
+            r"/(?:intl-[a-zA-Z-]+/)?(?:embed/)?(track|album|playlist)/([a-zA-Z0-9]{22})/?",
+            parts.path,
+        )
+        if not match:
+            raise LinkError("Paste a Spotify track, album or playlist link.")
+        kind, identifier = match.groups()
+        return {
+            "spotifyUri": f"spotify:{kind}:{identifier}",
+            "url": f"https://open.spotify.com/{kind}/{identifier}",
+            "title": f"Spotify {kind} · {identifier[:8]}",
+            "artist": "Spotify",
+        }
     if parts.hostname not in YOUTUBE:
         return None
     path = parts.path.strip("/").split("/")
@@ -74,16 +70,6 @@ def youtube(url):
             "artist": "YouTube",
         }
     raise LinkError("Paste a YouTube video or playlist link.")
-
-
-def _check_source(url):
-    host = urlsplit(url).hostname
-    if host in YOUTUBE or host.endswith((".youtube.com", ".googlevideo.com")):
-        raise LinkError("YouTube links play in the embedded player only.")
-    if host in {"open.spotify.com", "spotify.link", "music.apple.com"}:
-        raise LinkError(
-            "Subscription catalogs are unsupported. Use a public media page or playlist."
-        )
 
 
 def _is_media(url, mime):
@@ -145,48 +131,61 @@ def _single(track):
 
 def resolve(url, cancelled=lambda: False, *, filter_ads=True):
     url = validate_url(url, filter_ads=filter_ads)
-    reference = youtube(url)
+    reference = player_reference(url)
     if reference:
         return _single(reference)
-    _check_source(url)
+    check_media_source(url)
     direct = _single({"url": url, "title": filename(url)})
     if urlsplit(url).path.lower().endswith(MEDIA):
         return direct
     # Inspect only the supplied document, never the items it references.
     with open_remote(url, filter_ads=filter_ads) as (final, response):
-        if reference := youtube(final):
+        if reference := player_reference(final):
             return _single(reference)
-        _check_source(final)
+        check_media_source(final)
         mime = _content_type(response)
         if _is_media(final, mime):
             return direct
         body = b"".join(_chunks(response, DOCUMENT_LIMIT, cancelled))
         result = parse_document(final, mime, body)
+    return _references(result, refresh_url=url)
+
+
+def _references(result, refresh_url=None):
     for track in result["tracks"]:
-        if reference := youtube(track["url"]):
+        if reference := player_reference(track["url"]):
             track.update(reference, title=track["title"])
-        elif result["kind"] == "track":
+        elif refresh_url and result["kind"] == "track":
             # Refresh the publisher's media URL each time the page is played.
-            track["url"] = url
+            track["url"] = refresh_url
     return result
 
 
-def _read_source(url, target, cancelled, *, filter_ads):
+def _read_source(url, target, cancelled, *, filter_ads, discover=False):
+    item = {"title": filename(url)}
     # One HTML page may point to a file. Never let FFmpeg fetch a URL itself.
     for depth in range(2):
-        _check_source(url)
+        check_media_source(url)
         with open_remote(url, filter_ads=filter_ads) as (final, response):
-            _check_source(final)
+            check_media_source(final)
             mime = _content_type(response)
             if _is_media(final, mime):
                 for chunk in _chunks(response, SOURCE_LIMIT, cancelled):
                     target.write(chunk)
-                return mime
+                return mime, item
             if depth:
                 break
             page = parse_document(
                 final, mime, b"".join(_chunks(response, DOCUMENT_LIMIT, cancelled))
             )
+            if discover:
+                _references(page)
+                item = page["tracks"][0]
+                if page["kind"] == "playlist" or any(
+                    key in item for key in ("videoId", "playlistId", "spotifyUri")
+                ):
+                    # Wait for a selection or hand off to the official player.
+                    return None, page
             if page["kind"] != "track":
                 raise LinkError("Import this playlist first, then select a song.")
             url = page["tracks"][0]["url"]
@@ -206,12 +205,20 @@ def _temporary_input():
 
 
 @contextmanager
-def open_media_input(url, cancelled=lambda: False, *, filter_ads=True):
-    """Expose a single validated source as an anonymous, seekable input."""
+def _open_source(url, cancelled, filter_ads, discover):
     url = validate_url(url, filter_ads=filter_ads)
     with _temporary_input() as source:
-        mime = _read_source(url, source, cancelled, filter_ads=filter_ads)
+        mime, info = _read_source(
+            url, source, cancelled, filter_ads=filter_ads, discover=discover
+        )
         source.seek(0)
+        yield source, mime, info
+
+
+@contextmanager
+def open_media_input(url, cancelled=lambda: False, *, filter_ads=True):
+    """Expose a single validated source as an anonymous, seekable input."""
+    with _open_source(url, cancelled, filter_ads, False) as (source, mime, _):
         yield source, mime
 
 
@@ -221,14 +228,23 @@ def prepare_audio(url, cancelled=lambda: False, *, filter_ads=True, bitrate=None
 
 
 def extract_link(
-    url, cancelled=lambda: False, *, filter_ads=True, fmt="mp3", track=1, bitrate=192
+    url, cancelled=lambda: False, *, filter_ads=True, fmt="mp3", track=1,
+    bitrate=192, discover=False,
 ):
-    with open_media_input(url, cancelled, filter_ads=filter_ads) as (source, mime):
-        return _extract(source, cancelled, fmt, track, bitrate, mime=mime)
+    """Optionally return title metadata or a collection without a separate probe."""
+    with _open_source(url, cancelled, filter_ads, discover) as (source, mime, info):
+        if mime is None:
+            return info
+        output = _extract(source, cancelled, fmt, track, bitrate, mime=mime)
+        if discover and isinstance(output, bytes):
+            # Never echo signed media URLs in response headers.
+            metadata = {key: info[key] for key in ("title", "artist") if key in info}
+            return metadata, output
+        return output
 
 
 def convert_file(
-    stream, size, cancelled=lambda: False, *, fmt="mp3", track=1, bitrate=192
+    stream, size, cancelled=lambda: False, *, fmt="mp3", track=1, bitrate=192, include_tags=False
 ):
     """Read exactly the declared file bytes without trusting a name or media type."""
     if not 0 < size <= SOURCE_LIMIT:
@@ -245,6 +261,17 @@ def convert_file(
                 raise LinkError("The file upload ended early. Select the file again.")
             source.write(chunk)
             size -= len(chunk)
+        if include_tags:
+            tags = {}
+            try:
+                streams = list_tracks(source, cancelled, metadata=tags)
+            except ExtractionError as exc:
+                raise LinkError(str(exc)) from exc
+            if len(streams) != 1:
+                raise LinkError("Choose a single-track audio file.")
+            # Keep the credit in the local library even though conversion strips tags.
+            info = {k: tags[k] for k in ("title", "artist", "album") if tags.get(k)}
+            return info, _extract(source, cancelled, fmt, track, bitrate)
         return _extract(source, cancelled, fmt, track, bitrate)
 
 

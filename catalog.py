@@ -5,8 +5,31 @@ import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
 
-from remote import LinkError, validate_url
+from player_sources import player_setup, player_sources
+from remote import LinkError, check_media_source, validate_url
 
+MEDIA = (
+    ".mp3",
+    ".wav",
+    ".aac",
+    ".m4a",
+    ".m4v",
+    ".mp4",
+    ".webm",
+    ".oga",
+    ".ogg",
+    ".opus",
+    ".flac",
+    ".mov",
+    ".mkv",
+    ".aiff",
+    ".avi",
+    ".mpg",
+    ".mpeg", ".ts", ".mts", ".m2ts", ".mxf", ".vob", ".dv", ".wmv", ".asf",
+    ".flv", ".3gp", ".3g2", ".mka", ".m4b", ".weba", ".ogv", ".wma", ".mp2",
+    ".aif", ".aifc", ".caf", ".au", ".w64", ".amr", ".ac3", ".eac3", ".dts",
+    ".ape", ".wv", ".tta", ".mpc", ".tak", ".dsf", ".voc", ".spx",
+)
 MAX_TRACKS = 300
 
 
@@ -116,7 +139,7 @@ def _feed(url, text):
 
 
 class _Page(HTMLParser):
-    """Only explicit media elements and publisher-provided Open Graph metadata."""
+    """Read explicit media, download links and Open Graph metadata."""
 
     def __init__(self):
         super().__init__()
@@ -126,14 +149,21 @@ class _Page(HTMLParser):
         self.in_title = False
         self.hidden = None
         self.media = []
+        self.downloads = {}
+        self.scripts = []
+        self.script_type = None
+        self.selectors = set()
         self.element = None
 
     def handle_starttag(self, tag, attrs):
         if self.hidden:
             return
+        download = tag == "a" and any(k == "download" for k, _ in attrs)
         attrs = {k: v.strip() for k, v in attrs if v}
         if tag in ("iframe", "template", "noscript"):
             self.hidden = tag
+        elif tag == "script" and "src" not in attrs:
+            self.script_type = attrs.get("type", "").partition(";")[0].strip().lower()
         elif tag == "base" and not self.base:
             self.base = attrs.get("href", "")
         elif tag == "title":
@@ -141,26 +171,55 @@ class _Page(HTMLParser):
         elif tag == "meta":
             key = attrs.get("property", attrs.get("name", "")).lower()
             self.meta.setdefault(key, attrs.get("content", ""))
+        elif download or (
+            tag in ("link", "a") and "enclosure" in attrs.get("rel", "").lower().split()
+        ):
+            src = attrs.get("href", "")
+            mime = attrs.get("type", "").lower().partition(";")[0].strip()
+            if src and (
+                urlsplit(src).path.lower().endswith(MEDIA)
+                or attrs.get("download", "").lower().endswith(MEDIA)
+                or mime.startswith(("audio/", "video/"))
+                or mime in ("application/ogg", "application/mp4")
+            ):
+                self.downloads.setdefault(src, {**attrs, "src": src})
+                _check_size(self.downloads)
         elif tag in ("audio", "video"):
+            self.selectors.add(tag)
+            if attrs.get("id"):
+                self.selectors.add("#" + attrs["id"])
             self.element = attrs
             self.media.append(attrs)
             _check_size(self.media)
-        elif tag == "source" and self.element is not None and attrs.get("src"):
+        elif tag == "source" and self.element is not None:
             # Multiple <source> tags are alternative encodings of the same track.
-            self.element.setdefault("src", attrs["src"])
+            for key in ("src", "data-src"):
+                if attrs.get(key):
+                    self.element.setdefault(key, attrs[key])
 
     def handle_endtag(self, tag):
         if self.hidden:
             if tag == self.hidden:
                 self.hidden = None
+        elif tag == "script":
+            self.script_type = None
         elif tag == "title":
             self.in_title = False
         elif tag in ("audio", "video"):
             self.element = None
 
     def handle_data(self, data):
-        if self.in_title:
+        if self.script_type is not None:
+            self.scripts.append((self.script_type, data))
+        elif self.in_title:
             self.title_parts.append(data)
+
+    def _player_media(self):
+        for element in self.media:
+            src = element.get("data-src") or player_setup(element.get("data-setup", ""))
+            if src:
+                yield {**element, "src": src}
+        yield from player_sources(self.scripts, self.selectors)
 
     def read(self, url, text):
         self.feed(text)
@@ -169,6 +228,8 @@ class _Page(HTMLParser):
         title = self.meta.get("og:title") or "".join(self.title_parts)
         artist = _text(self.meta.get("author"))
         media = [m for m in self.media if m.get("src")]
+        if not media:
+            media = list(self.downloads.values())
         if not media:
             for key in ("og:audio", "og:video"):
                 if self.meta.get(key + ":type", "").lower().startswith("text/html"):
@@ -181,6 +242,19 @@ class _Page(HTMLParser):
                 if src:
                     media.append({"src": src})
                     break
+        # Inline initializers are a fallback. A page with an ordinary HTML
+        # source never gains extra tracks from scripts or metadata.
+        if not media:
+            unique = {}
+            for count, item in enumerate(self._player_media(), 1):
+                if count > MAX_TRACKS:
+                    raise LinkError(f"Import up to {MAX_TRACKS} tracks at a time.")
+                src = validate_url(urljoin(base, item["src"].strip()))
+                check_media_source(src)
+                if urlsplit(src).path.lower().endswith((".m3u", ".m3u8", ".mpd", ".pls")):
+                    raise LinkError("Stream manifests are unsupported. Choose a direct media file.")
+                unique.setdefault(src, item)
+            media = list(unique.values())
         tracks = []
         for item in media:
             name = item.get("title") or item.get("aria-label") or item.get("data-title")
@@ -229,7 +303,8 @@ def parse_document(url: str, content_type: str, body: bytes) -> dict:
         raise LinkError("The document contains invalid markup or links.") from exc
     if not tracks:
         raise LinkError(
-            "No playable links found. Use a page with an audio or video file."
+            "No playable links found. Use a direct audio or video link. "
+            "Cadence cannot run a site's player or sign in."
         )
     title = tracks[0]["title"] if kind == "track" else _text(title) or filename(url)
     return {"kind": kind, "title": title, "tracks": tracks}

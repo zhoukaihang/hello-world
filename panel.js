@@ -1,5 +1,6 @@
-import { resolveLink, LinkError } from "./links.js";
-import { downloadAudio, encode } from "./sound.js";
+import { isEmbedded, resolvePlayerLink, LinkError } from "./links.js";
+import { downloadAudio } from "./sound.js";
+import { extract, retrieveLink } from "./converter.js";
 
 const id = (name) => document.getElementById(name);
 
@@ -8,14 +9,9 @@ function status(el, message = "", error = false) {
   el.classList.toggle("error", error);
 }
 
-function isYouTube(url) {
-  const host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
-  return /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(host);
-}
-
-// An explicit source is always required. The player and its URL are never
-// passed to the MP3 converter, even when an embedded video is playing.
-function setupConverter(source) {
+// A saved video association can reuse only its user-provided local MP3.
+function setupConverter(source, savedVideo) {
+  const rate = id("mp3Rate");
   const file = id("mp3File");
   const link = id("mp3Link");
   const submit = id("downloadMP3");
@@ -24,10 +20,11 @@ function setupConverter(source) {
 
   function update() {
     const busy = !!request;
+    rate.disabled = busy;
     file.disabled = busy || !link.hidden;
     link.disabled = busy || link.hidden;
     id("useFile").disabled = id("useLink").disabled = busy;
-    id("fileName").textContent = file.files[0]?.name || "Choose a video";
+    id("fileName").textContent = file.files[0]?.name || "Choose audio or video";
     submit.disabled =
       busy || !(link.hidden ? file.files.length : link.value.trim());
     submit.querySelector("span").textContent = busy
@@ -58,26 +55,35 @@ function setupConverter(source) {
     update();
     status(message, "Preparing audio…");
     try {
-      let input, title;
-      if (fileSource) {
-        input = file.files[0];
+      let track, title, mp3;
+      const input = fileSource ? file.files[0] : null;
+      if (input) {
         title = input.name.replace(/\.[^.]+$/, "");
       } else {
-        if (isYouTube(link.value))
-          throw new LinkError(
-            "YouTube is for playback only. Choose your own file or a direct media link.",
-          );
-        const result = await resolveLink(link.value, signal);
-        const [track] = result.tracks;
-        if (result.kind !== "track" || track.videoId || track.playlistId)
-          throw new LinkError(
-            "Use a direct link to a single audio or video file.",
-          );
-        title = track.title;
-        input = await source(track, signal);
+        const result = await retrieveLink(link.value, signal, { bitrate: Number(rate.value) });
+        [track] = result.tracks;
+        const saved = savedVideo(track.videoId);
+        if (saved) {
+          title = saved.title;
+          mp3 = await source(saved, signal);
+          rate.value = String(saved.mp3Bitrate);
+        } else if (isEmbedded(track)) {
+          throw new LinkError(track.spotifyUri
+            ? "Spotify supports playback only."
+            : "For YouTube, attach your own video export in Library → Converter.");
+        } else if (result.kind !== "track") {
+          throw new LinkError("Choose a single audio or video file.");
+        } else {
+          title = track.title;
+          mp3 = result.data;
+        }
       }
-      const mp3 =
-        input.type === "audio/mpeg" ? input : await encode(input, signal);
+      if (!mp3) {
+        mp3 = await extract({
+          file: input, track, source, signal,
+          format: "mp3", number: "1", bitrate: Number(rate.value),
+        });
+      }
       signal.throwIfAborted();
       downloadAudio(mp3, title);
       status(message, "MP3 download started.");
@@ -105,13 +111,13 @@ function setupConverter(source) {
   };
 }
 
-export function setupVideoPanel({ play, stopVideo, source }) {
+export function setupVideoPanel({ play, stopVideo, source, savedVideo }) {
   const panel = id("videoPanel");
   const toggle = id("openVideoPanel");
   const link = id("videoLink");
   const submit = id("playVideo");
   const message = id("videoStatus");
-  const resetConverter = setupConverter(source);
+  const resetConverter = setupConverter(source, savedVideo);
   let pending;
 
   // A phone-width panel covers the library. Keep keyboard navigation on the
@@ -163,23 +169,18 @@ export function setupVideoPanel({ play, stopVideo, source }) {
     link.disabled = submit.disabled = true;
     status(message, "Opening link…");
     try {
-      if (!isYouTube(link.value))
-        throw new LinkError("Paste a YouTube video or playlist link.");
-      const { tracks } = await resolveLink(link.value, signal);
+      const entry = await resolvePlayerLink(link.value, signal);
       if (signal.aborted) return;
-      const [entry] = tracks;
-      if (!entry.videoId && !entry.playlistId)
-        throw new LinkError("This is not a YouTube video or playlist.");
+      status(message);
       play(entry);
       link.value = "";
-      status(message);
     } catch (error) {
       if (!signal.aborted)
         status(
           message,
           error instanceof LinkError
             ? error.message
-            : "Could not open this video.",
+            : "Could not open this link.",
           true,
         );
     } finally {
@@ -189,12 +190,23 @@ export function setupVideoPanel({ play, stopVideo, source }) {
       }
     }
   };
-  link.oninput = () => status(message);
+  link.oninput = (event) => {
+    status(message);
+    // Only the dedicated Play link field starts playback on paste.
+    if (event.inputType === "insertFromPaste" && link.validity.valid)
+      link.form.requestSubmit();
+  };
 
   return {
     open(track) {
       show();
-      status(message);
+      id("video").classList.toggle("spotify", !!track.spotifyUri);
+      status(
+        message,
+        track.spotifyUri
+          ? "If needed, press Play in Spotify. Playback may be limited to a preview."
+          : "",
+      );
       id("video").hidden = id("videoDetails").hidden = false;
       id("videoEmpty").hidden = true;
       this.update(track);
@@ -204,11 +216,25 @@ export function setupVideoPanel({ play, stopVideo, source }) {
       id("videoSource").href = track.url;
     },
     clear() {
+      id("recovery").hidden = true;
+      id("videoStage").hidden = false;
+      id("video").classList.remove("spotify");
+      status(message);
       id("video").hidden = id("videoDetails").hidden = true;
       id("videoEmpty").hidden = false;
     },
-    error(text) {
+    manual() {
+      status(message, "Use Spotify’s controls below or open the original link.");
+    },
+    error(text, track, remaining) {
       status(message, text, true);
+      if (track?.videoId || track?.playlistId) {
+        this.update(track);
+        id("videoStage").hidden = true;
+        id("recovery").hidden = id("videoDetails").hidden = false;
+        id("connectVideo").hidden = !track.videoId;
+        id("skipVideo").hidden = !remaining;
+      }
     },
   };
 }

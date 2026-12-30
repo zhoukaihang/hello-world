@@ -1,4 +1,4 @@
-import { LinkError, resolveLink } from "./links.js";
+import { isEmbedded, isPlayerHost, LinkError, mediaURL, resolveLink } from "./links.js";
 import { filtering } from "./filter.js";
 import { downloadAudio, encode } from "./sound.js";
 
@@ -19,7 +19,7 @@ async function hasServer(signal) {
   return check.ok && (await check.json().catch(() => null))?.cadence === true;
 }
 
-async function extract({
+export async function extract({
   file,
   track,
   format,
@@ -28,11 +28,13 @@ async function extract({
   signal,
   source,
 }) {
+  if (!file && isEmbedded(track))
+    throw new LinkError("Choose a local export or direct media file.");
   if (file && !file.size)
     throw new LinkError("That file is empty. Choose another file.");
   if (file?.size > 128 * 1048576)
     throw new LinkError("Choose a file up to 128 MiB.");
-  if (!(await hasServer(signal))) {
+  if ((file && !navigator.onLine) || !(await hasServer(signal))) {
     if (format !== "mp3" || number !== "1")
       throw new LinkError(
         "Open the Cadence app for other formats and audio tracks.",
@@ -41,6 +43,28 @@ async function extract({
       ? encode(file, signal, bitrate)
       : source(track, signal, bitrate);
   }
+  return requestExtraction({ file, track, format, number, bitrate, signal });
+}
+
+// Resolve and convert in one request, including URLs that only identify
+// themselves as media through the response headers.
+export async function retrieveLink(
+  raw,
+  signal,
+  { format = "mp3", number = "1", bitrate = 192 } = {},
+) {
+  const url = mediaURL(raw);
+  const host = new URL(url).hostname.replace(/\.$/, "");
+  if (isPlayerHost(host) || !(await hasServer(signal)))
+    return resolveLink(url, signal);
+  return requestExtraction({
+    track: { url }, format, number, bitrate, signal, discover: true,
+  });
+}
+
+async function requestExtraction({
+  file, track, format, number, bitrate, signal, discover,
+}) {
   const response = await fetch("./api/extract", {
     method: "POST",
     headers: {
@@ -49,7 +73,7 @@ async function extract({
       "X-Cadence-Track": number,
       "X-Cadence-Bitrate": String(bitrate),
     },
-    body: file || JSON.stringify({ url: track.url, filterAds: filtering() }),
+    body: file || JSON.stringify({ url: track.url, filterAds: filtering(), discover }),
     signal,
     redirect: "error",
     cache: "no-store",
@@ -60,10 +84,18 @@ async function extract({
       detail.error || "Could not extract audio. Restart Cadence and try again.",
     );
   }
-  if (format === "tracks") return (await response.json()).tracks;
-  if (!response.headers.get("content-type")?.startsWith("audio/"))
+  const type = response.headers.get("content-type");
+  if (type?.startsWith("application/json")) {
+    const info = await response.json();
+    if (discover && info.kind) return info;
+    if (format === "tracks")
+      return discover ? { kind: "track", tracks: [track], data: info.tracks } : info.tracks;
+  }
+  if (!type?.startsWith("audio/"))
     throw new LinkError("Restart Cadence and try again.");
-  return response.blob();
+  if (!discover) return response.blob();
+  const meta = JSON.parse(response.headers.get("X-Cadence-Song") || "{}");
+  return { kind: "track", tracks: [{ ...track, ...meta }], data: await response.blob() };
 }
 
 function drawWave() {
@@ -91,7 +123,7 @@ function drawWave() {
   }
 }
 
-export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
+export function setupConverter({ source, saveTrack, playVideo, playTrack, savedVideo }) {
   drawWave();
   const form = id("convertForm");
   const link = id("convertLink");
@@ -104,6 +136,9 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
   const select = id("convertTrack");
   const save = id("convertSave");
   const message = id("convertStatus");
+  const attachment = id("videoExport");
+  const attach = id("attachExport");
+  let attached, pendingAction;
   let local = false,
     inputFile,
     playlist,
@@ -127,7 +162,7 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
     save.disabled = !!request || saved;
     save.querySelector("span").textContent = saved
       ? "In Library"
-      : "Download to Library";
+      : result ? "Save to Library" : "Convert & save";
     play.hidden = !saved;
     id("convertStart").hidden = !!request || !!result;
     discard.disabled = !!request;
@@ -143,12 +178,21 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
 
   function resetOutput() {
     result = video = null;
+    attach.hidden = true;
     id("converted").hidden = id("convertWatch").hidden = true;
     refreshActions();
     status();
   }
 
+  function clearAttachment() {
+    attached = null;
+    attachment.value = "";
+    id("exportName").hidden = true;
+    id("exportName").textContent = "";
+  }
+
   function updateLink() {
+    clearAttachment();
     resetInput();
     playlist = null;
     select.replaceChildren();
@@ -161,17 +205,22 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
   function mode(isFile) {
     if (isFile === local) return;
     resetInput();
+    clearAttachment();
     local = isFile;
     id("linkSource").hidden = local;
     id("fileSource").hidden = !local;
-    id("convertRemote").setAttribute("aria-pressed", String(!local));
-    id("convertLocal").setAttribute("aria-pressed", String(local));
+    if (!local) {
+      inputFile = null;
+      file.value = "";
+      link.focus();
+    }
   }
 
   function choose(item) {
     if (!item || request) return;
+    link.value = "";
+    updateLink();
     mode(true);
-    resetInput();
     inputFile = item;
     id("convertFileName").textContent = item.name;
     id("convertFileSize").textContent = size(item) + " · Choose another file";
@@ -192,12 +241,11 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
     status("Conversion cancelled.");
   }
 
-  async function getTrack(signal) {
-    if (playlist) return playlist[Number(select.value)];
-    status("Checking link…");
-    const { kind, tracks } = await resolveLink(link.value, signal);
+  async function getTrack(signal, options) {
+    if (playlist) return { track: playlist[Number(select.value)] };
+    const { kind, tracks, data } = await retrieveLink(link.value, signal, options);
     signal.throwIfAborted();
-    if (kind !== "playlist" || tracks[0]?.playlistId) return tracks[0];
+    if (kind !== "playlist" || tracks[0]?.playlistId) return { track: tracks[0], data };
 
     playlist = tracks;
     select.add(new Option("Choose a track", ""));
@@ -219,6 +267,10 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
         .slice(0, 120) || "Cadence";
     const extension = format.value === "original" ? "mka" : format.value;
     result = { blob, title, extension, artist };
+    if (extension === "mp3" && attached && attached.videoId === video?.videoId) {
+      result.videoId = attached.videoId;
+      result.bitrate = Number(rate.value);
+    }
     id("convertName").textContent = title + "." + extension;
     id("convertInfo").textContent =
       (id("convertQuality").hidden ? "" : rate.value + " kbps · ") + size(blob);
@@ -252,7 +304,9 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
     signal.throwIfAborted();
     id("convertCancel").hidden = true;
     try {
-      result.saved = await saveTrack(result.title, blob, result.artist);
+      result.saved = await saveTrack(
+        result.title, blob, result.artist, result.videoId, result.bitrate,
+      );
       status("Saved for offline playback in Library → Downloads.");
     } catch {
       throw new LinkError(
@@ -286,28 +340,54 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
     try {
       if (result && action === "save") return await storeResult(signal);
       resetOutput();
-      const track = local ? null : await getTrack(signal);
-      signal.throwIfAborted();
-      if (!local && !track) return;
-      if (track?.videoId || track?.playlistId) {
-        video = track;
-        id("convertWatch").hidden = false;
-        status(
-          "YouTube supports playback only. To convert your own video, choose Local file.",
-        );
-        return;
-      }
       const listing = action === "list";
-      status(listing ? "Finding audio tracks…" : "Extracting audio…");
-      const data = await extract({
-        file: local ? inputFile : null,
-        track,
-        source,
-        signal,
+      const options = {
         format: listing ? "tracks" : format.value,
         number: stream.value,
         bitrate: Number(rate.value),
-      });
+      };
+      status(
+        listing ? "Finding audio tracks…"
+          : local ? "Extracting audio…" : "Retrieving and converting media…",
+      );
+      const selection = local ? {} : await getTrack(signal, options);
+      signal.throwIfAborted();
+      if (!selection) return;
+      const { track } = selection;
+      let input = local ? inputFile : null;
+      if (isEmbedded(track)) {
+        video = track;
+        id("convertWatch").hidden = false;
+        if (!track.videoId) {
+          status("Playback only. Open this link in the player.");
+          return;
+        }
+        attach.hidden = false;
+        pendingAction = action;
+        const saved = savedVideo(track.videoId);
+        if (attached?.videoId === track.videoId) {
+          input = attached.file;
+        } else if (saved && !listing && format.value === "mp3") {
+          const mp3 = await source(saved, signal);
+          signal.throwIfAborted();
+          rate.value = String(saved.mp3Bitrate);
+          ready(mp3, saved.title, saved.artist);
+          result.saved = saved;
+          refreshActions();
+          status("Found your saved MP3. Attach another file to convert a new version.");
+          return;
+        } else {
+          status("Attach your own export for this YouTube video. Only the file is converted.");
+          return;
+        }
+      }
+      const data = selection.data ?? (await extract({
+        file: input,
+        track: input ? null : track,
+        source,
+        signal,
+        ...options,
+      }));
       signal.throwIfAborted();
       if (listing) {
         stream.replaceChildren(
@@ -328,8 +408,8 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
       }
       ready(
         data,
-        local ? inputFile.name.replace(/\.[^.]+$/, "") : track.title,
-        local ? null : track.artist || new URL(track.url).hostname,
+        input ? input.name.replace(/\.[^.]+$/, "") : track.title,
+        input ? null : track.artist || new URL(track.url).hostname,
       );
       if (action === "save") await storeResult(signal);
     } catch (error) {
@@ -350,18 +430,44 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
 
   form.onsubmit = (event) => {
     event.preventDefault();
-    run(event.submitter === save ? "save" : "extract");
+    run(event.submitter === id("convertStart") ? "extract" : "save");
   };
-  id("convertLocal").onclick = () => mode(true);
+  id("convertLocal").onclick = () => file.click();
+  link.onpaste = (event) => {
+    const files = event.clipboardData?.files;
+    if (!files?.length) return;
+    event.preventDefault();
+    if (files.length === 1) choose(files[0]);
+    else status("Paste one file at a time.", true);
+  };
   id("convertRemote").onclick = () => mode(false);
   id("convertCancel").onclick = cancel;
   id("convertWatch").onclick = () => playVideo(video);
+  attach.onclick = () => {
+    attachment.value = "";
+    attachment.click();
+  };
+  attachment.onchange = () => {
+    const item = attachment.files[0];
+    if (!item || request || !video?.videoId) return;
+    attached = { file: item, videoId: video.videoId };
+    id("exportName").textContent = "Using your file • " + item.name;
+    id("exportName").hidden = false;
+    resetInput();
+    run(pendingAction);
+  };
   id("convertDownload").onclick = () =>
     downloadAudio(result.blob, result.title, result.extension);
-  discard.onclick = resetOutput;
+  discard.onclick = () => {
+    clearAttachment();
+    resetInput();
+  };
   play.onclick = () => playTrack(result.saved);
   link.oninput = updateLink;
-  select.onchange = resetInput;
+  select.onchange = () => {
+    clearAttachment();
+    resetInput();
+  };
   rate.onchange = resetOutput;
   format.onchange = () => {
     id("convertQuality").hidden = !["mp3", "m4a"].includes(format.value);

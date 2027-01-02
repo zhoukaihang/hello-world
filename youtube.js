@@ -53,10 +53,10 @@ export function createPlayer(
     player?.destroy();
     container.replaceChildren();
   }
-  function fail(message) {
+  function fail(message, skippable = false) {
     if (closed) return;
     destroy();
-    onError(message);
+    onError(message, skippable);
   }
   function sync({ data } = {}) {
     if (!ready) return;
@@ -124,6 +124,7 @@ export function createPlayer(
             if (data === 101 || data === 150)
               fail(
                 "The owner disabled embedded playback. Open the link on YouTube.",
+                true,
               );
             else if (data === 153)
               fail(
@@ -132,6 +133,7 @@ export function createPlayer(
             else
               fail(
                 "YouTube could not play this link. It may be private or unavailable.",
+                true,
               );
           },
         },

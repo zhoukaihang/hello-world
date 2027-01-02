@@ -28,6 +28,7 @@ STATIC = {
     "sound.js",
     "youtube.js",
     "spotify.js",
+    "csv.js",
     "panel.js",
     "styles.css",
     "sw.js",

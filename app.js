@@ -4,6 +4,7 @@ import { createPlayer as createSpotifyPlayer } from "./spotify.js";
 import { loadAudio, resolveLink, isEmbed, LinkError } from "./links.js";
 import { setupVideoPanel } from "./panel.js";
 import { setupConverter } from "./converter.js";
+import { parsePlaylist } from "./csv.js";
 import { demo, downloadAudio, encode } from "./sound.js";
 const $ = (s) => document.querySelector(s),
   id = (s) => $("#" + s);
@@ -450,8 +451,18 @@ function openVideo(t, token) {
     onEnd() {
       if (token === serial) finish();
     },
-    onError(message) {
+    onError(message, skippable) {
       if (token !== serial) return;
+      // One blocked or removed video should not end the whole playlist.
+      const at = items.indexOf(current);
+      const upcoming = [...(at < 0 ? [] : items.slice(at + 1)), ...queue];
+      if (skippable && upcoming.length) {
+        const skipped = current.title;
+        queue = upcoming.slice(1);
+        start(upcoming[0]);
+        toast("Skipped unplayable video: " + skipped);
+        return;
+      }
       stop();
       panel.error(message);
     },
@@ -912,14 +923,15 @@ function add() {
   link.focus();
   dialog.insertAdjacentHTML(
     "beforeend",
-    "<p>Use media you have permission to play or convert. YouTube and Spotify use their own players and are online only.</p><p class='local'>Import a local file to save an offline copy.</p>",
+    "<p>Use media you have permission to play or convert. YouTube and Spotify use their own players and are online only.</p><p class='local'>Import a local file to save an offline copy, or a YouTube playlist CSV export.</p>",
   );
   const file = input("", "file");
-  file.accept = "audio/*,video/*";
+  file.accept = "audio/*,video/*,.csv";
   file.onchange = async () => {
     const f = file.files[0];
     if (!f) return;
     dialog.close();
+    if (/\.csv$/i.test(f.name)) return importCSV(f, name.value.trim());
     toast("Importing audio…");
     try {
       const t = make(name.value.trim() || f.name.replace(/\.[^.]+$/, ""));
@@ -930,6 +942,41 @@ function add() {
       toast("Import failed. Check browser storage and media format.");
     }
   };
+}
+async function importCSV(file, title) {
+  try {
+    const result = parsePlaylist(await file.text());
+    if (!result?.tracks.length)
+      return toast("This CSV has no playable YouTube videos.");
+    const ids = result.tracks.map((entry, i) => {
+      let t = tracks.find((old) => old.url === entry.url);
+      if (!t) {
+        t = { ...make(entry.title, entry.url), ...entry };
+        t.art = (i % 7) + 1;
+        t.album = title || result.title;
+        tracks.push(t);
+      }
+      return t.id;
+    });
+    const list = {
+      name: title || result.title,
+      playlistId: result.playlistId,
+      art: 6,
+      ids,
+    };
+    lists.push(list);
+    save();
+    selectIfIdle(find(ids[0]));
+    go(list);
+    toast(
+      "Imported " +
+        ids.length +
+        " songs" +
+        (result.skipped ? ", skipped " + result.skipped : ""),
+    );
+  } catch {
+    toast("Could not import this CSV. Check the file and browser storage.");
+  }
 }
 id("add").onclick = id("importBtn").onclick = add;
 render();

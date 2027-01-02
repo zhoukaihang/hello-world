@@ -18,6 +18,10 @@ Open the address printed in the terminal, normally **http://127.0.0.1:8000**. Ke
 
 The server listens on loopback for personal use. A static host such as GitHub Pages cannot run the Python backend. Static mode retains browser playback for direct links, local files and cross-origin enabled M3U files.
 
+## Large YouTube playlists
+
+YouTube’s embedded player loads only about 200 videos of a playlist. To keep a longer one, export it as CSV and choose that file under **Add music**. The file needs a `Video ID` column. `Video Title`, `Channel Name`, `Duration`, `Playlist Title` and `Availability Status` are used when present, and unavailable videos are skipped.
+
 ## Audio Converter
 
 Open **Library → Converter** and paste a public audio or video link under **From link**. Use a direct media URL or a page with an accessible media file you have permission to convert. For a playlist or podcast feed, choose one item when prompted and click the action again. YouTube links offer playback in the YouTube panel. Protected streams and sign-in pages cannot be extracted.

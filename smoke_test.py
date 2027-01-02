@@ -336,6 +336,21 @@ def run():
             assert page.evaluate("spotifyUri") == "spotify:playlist:" + "b" * 22
             page.click("#closeVideo")
 
+        page.click("#add")
+        header = "Playlist Title,Video ID,Video Title,Availability Status\n"
+        body = (
+            'Mix,aaaaaaaaaaa,"Comma, ""quoted""\nsong",available\n'
+            "Mix,bbbbbbbbbbb,Gone,unavailable\n"
+            "Mix,ccccccccccc,Last,available\n"
+        )
+        page.set_input_files(
+            "dialog input[type=file]",
+            {"name": "mix.csv", "mimeType": "text/csv", "buffer": (header + body).encode()},
+        )
+        expect(page.locator("h1")).to_have_text("Mix")
+        expect(page.locator("#tracks .song")).to_have_count(2)
+        expect(page.locator("#tracks")).to_contain_text('Comma, "quoted"')
+
         page.get_by_text("Morning", exact=True).first.click()
         page.locator("#tracks .row").first.locator("button").last.click()
         page.get_by_text("Save offline", exact=True).click()

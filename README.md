@@ -1,10 +1,10 @@
 # Cadence
 
-Cadence is a local music player. Use **Import link** to paste a video, media page or playlist. Give it a name if you like, then click **Import link** in the dialog. Select a song or press **Play** to load it. Importing a playlist stores references in the library and leaves the songs on their original hosts.
+Cadence is a local music player. Search for a title or artist, browse free recordings or import your own files. Use **Import link** to paste a video, media page or playlist. Give it a name if you like, then click **Import link** in the dialog. Select a song or press **Play** to load it. Importing a playlist stores references in the library and leaves the songs on their original hosts.
 
 ## Run locally
 
-**Mac app** · On macOS 13 or later, unzip `Cadence.app.zip`, drag **Cadence** to Applications and double-click it. The universal app includes Python and FFmpeg. It uses the Mac's WebKit engine and a local server on port 47821. Closing its window stops the server. Local Cadence sessions share library data under the same OS account. Browser preferences stay separate. This development build uses an ad hoc signature and has no Apple notarization.
+**Mac app** · On macOS 13 or later, unzip the Cadence ZIP for your Mac, drag **Cadence** to Applications and double-click it. The standalone app includes Python and FFmpeg. It uses the Mac's WebKit engine and a local server on port 47821. Closing its window stops the server. Local Cadence sessions share library data under the same OS account. Browser preferences stay separate. This development build uses an ad hoc signature and has no Apple notarization.
 
 **Source ZIP** · On a Mac, you can also double-click **Launch Cadence.command** in the extracted source folder. It opens Cadence in your default browser. Keep Terminal open while listening and press Control-C there to stop. If the shortcut is unavailable, open Terminal in that folder and use the command below.
 
@@ -20,11 +20,17 @@ The server listens on loopback for personal use. A static host such as GitHub Pa
 
 ## Search and play
 
-Type in **Song, playlist or YouTube link** to filter songs, artists and playlists locally. Use a playlist’s **Play** button or click its name to open it. Press **Enter** on an exact playlist name to start the queue in order. Try **Late Nights**. A single partial playlist match with no matching songs also opens that queue.
+Cadence opens **All Songs**. A new library starts empty. Upgrading removes the seven Cadence Studio demos and their starter playlists if those playlists no longer contain any of your music. Your own songs, custom playlists and files on disk stay in place.
 
-For a song, press **Enter** on its title or tap the search field’s play icon. Try **Golden Hour** for a built-in synthesized demo. Local matches take priority over a new online lookup. Use **… → Add to playlist** on a song to keep it in a mix. To create a playlist, click **+** beside **Playlists**.
+Press **⌘F** on a Mac or **Ctrl+F** on other computers to focus search. Type a title, artist or playlist. Cadence filters your library immediately and searches the bundled catalogs after two characters. Typing alone keeps the query on your computer. Press **Enter** on an exact playlist name to play it in order. A unique partial playlist match also works when no songs match. To create a playlist, click **+** beside **Playlists**.
 
-For more versions, select **Find recordings** or **Add music → Find free recordings**. In this dialog, typing three or more characters starts a live search after a short pause. Use **Source** to select a collection or search them all. Compare results by title, credit, catalog, rights label and source file size. Click a title to review its source or license notice. **Play** keeps a library reference so you can add the song to a playlist without saving audio. **Download** saves the chosen version without interrupting playback. Cadence rechecks the listing and rights before fetching audio.
+- **Free recordings** show the artist, collection and rights label. Press **Play** to listen or **Download** to save a 192 kbps MP3. Try **Fantasy classical themes** by theojt. Use **… → Add to playlist** to keep any played recording in a mix.
+- **Chart listings** show releases and distinguish them from downloadable recordings. For example, **Sparks** by Zane Little and **Sparks** by Coldplay are different songs. Choose **Add file** beside a chart entry to save and play your copy, or **Find release** for store links.
+- Search **OMORI** for the official Bandcamp listing and **Import album** to choose an unpacked album folder.
+
+Press **Enter** to play a matching saved song or an unambiguous free result. When different versions appear, choose a row. If there is no indexed match, Enter can also search the live public-domain catalogs.
+
+For more versions, select **More recordings** or **Add music → Find free recordings**. In this dialog, typing three or more characters starts a live search after a short pause. Use **Source** to select a collection or search them all. Compare results by title, credit, catalog, rights label and source file size. Click a title to review its source or license notice. **Play** keeps a library reference so you can add the song to a playlist without saving audio. **Download** saves the chosen version without interrupting playback. Cadence rechecks the listing and rights before fetching audio.
 
 ### Import a playlist CSV
 
@@ -48,9 +54,9 @@ If a CSV includes a **Spotify Track ID** column, Cadence accepts only 22-charact
 
 ### Popular songs
 
-Open **Add music → Popular songs**, or search in the main field and select **Popular songs**. Try **Blinding Lights** or **Espresso Sabrina**. Cadence searches 41,488 song and artist pairs locally using `chart_titles.tsv`. The index combines all 100 positions from [Billboard Hot 100 history](https://github.com/mhollingshead/billboard-hot-100) with [Spotify Global Top 200 weekly history](https://github.com/HipsterVizNinja/Spotify-Top-200) and the weekly charts for Taiwan, Hong Kong, Japan and Singapore. Spotify data covers portions of 2016–2022 with dates varying by region. The ranks are historical peaks. The chart sources include instrumental tracks and have no verified vocal filter.
+Open **Add music → Popular songs**, or search in the main field and select **Browse charts**. Try **Blinding Lights** or **Espresso Sabrina**. Cadence searches 41,488 song and artist pairs locally using `chart_titles.tsv`. The index combines all 100 positions from [Billboard Hot 100 history](https://github.com/mhollingshead/billboard-hot-100) with [Spotify Global Top 200 weekly history](https://github.com/HipsterVizNinja/Spotify-Top-200) and the weekly charts for Taiwan, Hong Kong, Japan and Singapore. Spotify data covers portions of 2016–2022 with dates varying by region. The ranks are historical peaks. The chart sources include instrumental tracks and have no verified vocal filter.
 
-If Cadence recognizes the artist and title, **Play local** uses your own saved audio and **Play via YouTube** opens a matching saved YouTube video in the visible player. Otherwise use **Choose source** to enter a single YouTube video URL or import a recording from your device. After that, you can search the saved title directly. The chart index supplies metadata only. **External links** is optional and opens Spotify or Apple Music only when clicked. Run `python3 rebuild_charts.py` to refresh the index from the two public metadata archives.
+If Cadence recognizes the artist and title, **Play local** uses your own saved audio and **Play via YouTube** opens a matching saved YouTube video in the visible player. Use **Add file** to import a recording from your device. **Link YouTube** is optional for a single video URL. After that, you can search the saved title directly. The chart index supplies metadata only. **External links** is optional and opens Spotify or Apple Music only when clicked. Run `python3 rebuild_charts.py` to refresh the index from the two public metadata archives.
 
 ### Direct playlist playback
 
@@ -73,16 +79,17 @@ Try **Martini Sunset** in FreePD for a full track of about 2 minutes 54 seconds,
 | Source | Search coverage |
 | --- | --- |
 | [Vocal classics](https://github.com/SoundSafari/CC0-1.0-Music/tree/main/freemusicarchive.org) | 54 historical vocal selections from the Free Music Archive collection mirrored by SoundSafari |
-| [Free Music Archive](https://github.com/SoundSafari/CC0-1.0-Music/tree/main/freemusicarchive.org) | 1,144 additional CC0 recordings from the SoundSafari collection. Try **2 Hour Delay** by HoliznaCC0 |
+| [Free Music Archive](https://github.com/SoundSafari/CC0-1.0-Music/tree/main/freemusicarchive.org) | 1,176 additional CC0 recordings from the SoundSafari collection. Try **2 Hour Delay** by HoliznaCC0 |
 | [Chosic](https://github.com/SoundSafari/CC0-1.0-Music/tree/main/chosic.com) | 483 CC0 recordings from the same mirror. Try **Roller Fever** by Loyalty Freak Music |
+| [Freesound](https://github.com/SoundSafari/CC0-1.0-Music/tree/main/freesound.org) | 59 CC0 selections from the SoundSafari mirror. Try **Fantasy classical themes** by theojt |
 | [FreePD](https://github.com/0lhi/FreePD/tree/stream) | 1,033 CC0 tracks indexed by title and category, including electronic, epic, comedy, romance and world music |
 | [OpenGameArt](https://github.com/zuujis-cc0/opengameart-music) | 5,916 CC0 recordings indexed by title, artist and collection, including acoustic, chiptune, ambient and orchestral music |
 | [Wikimedia Commons](https://commons.wikimedia.org/) | Up to 20 live matches with all title words in the filename and explicit public-domain or CC0 and noncopyrighted labels |
 | [librosa](https://github.com/librosa/data) | Public-domain and CC0 recordings in the live example index, including the US Army Strings excerpt of **Hungarian Dance No. 5** |
 
-The bundled `cc0_tracks.tsv`, `open_music.tsv` and `vocal_classics.tsv` contain metadata only. Cadence searches these five collections locally. Rebuild the two new selections with `python3 rebuild_open_music.py manifest.json` using the recursive Git tree for SoundSafari/CC0-1.0-Music (snapshot `655388f987eacf6d08d73080fcc3e727f267bfde`). Playing or downloading requires access to `raw.githubusercontent.com`. Cadence checks the live [CC0 license](https://creativecommons.org/publicdomain/zero/1.0/) and verifies the selected file against its indexed size and Git blob ID or SHA-256 digest before conversion. The OpenGameArt index is derived from the Zuujis CC0 mirror manifests and credits. Maintain the index by running `python3 rebuild_cc0.py` with network access to the GitHub API and raw files. This is optional and retrieves metadata only.
+The bundled `cc0_tracks.tsv`, `open_music.tsv` and `vocal_classics.tsv` contain metadata only. Cadence searches 8,721 entries in these six collections locally. Rebuild the Free Music Archive, Freesound and Chosic selections with `python3 rebuild_open_music.py manifest.json` using the recursive Git tree for SoundSafari/CC0-1.0-Music (snapshot `655388f987eacf6d08d73080fcc3e727f267bfde`). Playing or downloading requires access to `raw.githubusercontent.com`. Cadence checks the live [CC0 license](https://creativecommons.org/publicdomain/zero/1.0/) and verifies the selected file against its indexed size and Git blob ID or SHA-256 digest before conversion. The OpenGameArt index is derived from the Zuujis CC0 mirror manifests and credits. Maintain the index by running `python3 rebuild_cc0.py` with network access to the GitHub API and raw files. This is optional and retrieves metadata only.
 
-All-source searches also send query words to Commons and fetch the librosa index. Selecting Vocal classics, Free Music Archive, Chosic, FreePD or OpenGameArt limits search to the local index. If one service is unreachable, Cadence shows available matches and a notice. Catalog labels are supplied by contributors and do not guarantee rights in every jurisdiction.
+All-source searches also send query words to Commons and fetch the librosa index. Selecting Vocal classics, Free Music Archive, Chosic, Freesound, FreePD or OpenGameArt limits search to the local index. If one service is unreachable, Cadence shows available matches and a notice. Catalog labels are supplied by contributors and do not guarantee rights in every jurisdiction.
 
 Cadence buffers one eligible recording, converts it to a 192 kbps MP3, checks the codec and starts playback. Playback alone keeps the audio temporarily. Choose **… → Download MP3** to keep it offline. This path loads no third-party player or advertising scripts. Editing the query cancels a pending lookup. If your browser blocks automatic playback, press **Play**.
 
@@ -104,7 +111,7 @@ Cadence stores tracks, playlists, favorites, indexed metadata and artwork thumbn
 
 ## Downloads
 
-Open **Library → Downloads** to play saved songs and see where Cadence keeps them. **Download MP3** on a song and **Download** in the recording picker write ordinary MP3 files with a track ID in each filename. Keep the ID so Cadence can recognize the file after a restart. On macOS, click **Show in Finder** or use **Go → Go to Folder** in Finder.
+Open **Library → Downloads** to play saved songs and see where Cadence keeps them. **Download MP3** on a song and **Download** in search results write ordinary MP3 files with a track ID in each filename. Keep the ID so Cadence can recognize the file after a restart. On macOS, click **Show in Finder** or use **Go → Go to Folder** in Finder.
 
 | System | MP3 folder |
 | --- | --- |
@@ -232,6 +239,7 @@ python3 smoke_test.py
 python3 converter_smoke.py
 python3 converter_smoke.py --mac-storage
 python3 library_smoke.py
+python3 search_smoke.py
 python3 playlist_smoke.py
 python3 purchase_smoke.py
 python3 access_smoke.py
@@ -242,6 +250,8 @@ The unit and API tests use FFmpeg and FFprobe with synthetic media. The optional
 
 The playlist test uses a simulated YouTube player and generated audio. To verify a specific URL and play an entire local recording in Chromium, run `python3 playlist_smoke.py --playlist 'YOUR_PLAYLIST_URL' --recording '/path/to/song.mp3'`. This exercises the playlist ID, navigation, saved files and the queue without reading actual playlist contents or contacting YouTube.
 
+For a live check of the new search bar, run `python3 search_smoke.py --live`. It plays the CC0 recordings **Fantasy classical themes** by theojt and **Sparks** by Zane Little to the end at accelerated speed, checks their saved MP3s and replays from disk.
+
 For an additional live test, run `python3 library_smoke.py --live`. It checks chart links and source filters, plays **Roller Fever**, **2 Hour Delay**, **Over There** and **Martini Sunset** to the end at accelerated speed, verifies the MP3s’ bitrates and durations against the originals, decodes them and replays **Over There** in a fresh browser after restarting the server without a catalog request. The test accepts the same repeatable `--proxy-host` option as the server.
 
-Seven original synthesized previews run locally via `sound.js`. Icons come from lucide-static. The Converter uses FFmpeg on the loopback server. Browser-only encoding uses @breezystack/lamejs. See `vendor/` for licenses.
+Icons come from lucide-static. The Converter uses FFmpeg on the loopback server. Browser-only encoding uses @breezystack/lamejs. See `vendor/` for licenses.

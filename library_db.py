@@ -123,10 +123,10 @@ class Library:
                         or not isinstance(library.get("lists"), list)):
                     raise LinkError("Invalid library.")
                 tracks, lists = library["tracks"], library["lists"]
-                if (not tracks or not lists or any(
+                if any(
                     not isinstance(track, dict) or not isinstance(track.get("id"), str)
                     or not isinstance(track.get("title"), str) for track in tracks
-                )):
+                ):
                     raise LinkError("Invalid track data.")
                 keys = {track["id"] for track in tracks}
                 if len(keys) != len(tracks) or any(

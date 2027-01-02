@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_server import HOST, fixtures, mp3_bitrate, tone_video
+from test_server import HOST, fixtures, mp3_bitrate, seed_test_playlist, tone_video
 from test_song_search import ALT, catalog_fixture
 
 
@@ -88,6 +88,7 @@ def run(*, mac_storage=False):
             re.compile(rf"^https?://(?!127\.0\.0\.1:{port}/)"),
             lambda route: route.abort(),
         )
+        seed_test_playlist(page)
         page.goto(f"http://127.0.0.1:{port}/")
         page.fill("#search", "Late")
         expect(page.locator("#playlistMatches")).to_contain_text("Late Nights")

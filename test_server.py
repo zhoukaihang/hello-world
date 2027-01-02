@@ -28,6 +28,18 @@ clip.mp4
 """
 
 
+def seed_test_playlist(page):
+    """Give playback and queue tests a private fixture on an empty profile."""
+    page.add_init_script("""
+        if (!localStorage.cadence) {
+          const tracks = ["Night Drive", "Velvet Sky", "Drift Away"].map((title, i) =>
+            ({title, id: "fixture-" + i, artist: "Test Artist", seed: i + 1, art: 1, duration: 24}));
+          const lists = [{name: "Late Nights", art: 2, ids: tracks.map(t => t.id)}];
+          localStorage.cadence = JSON.stringify({tracks, lists});
+        }
+    """)
+
+
 def tone_video():
     return subprocess.check_output(
         [

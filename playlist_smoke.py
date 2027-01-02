@@ -97,7 +97,7 @@ def test_playback(link, recording):
                 page.click("#browsePopular")
                 return page.locator("#recordings li").filter(has_text="The Weeknd").first
 
-            chart().get_by_text("Choose source").click()
+            chart().get_by_text("Link YouTube").click()
             page.fill('dialog input[type=url]', link)
             page.get_by_text("Play YouTube video", exact=True).click()
             expect(page.locator("dialog [role=status]")).to_contain_text("one YouTube video")

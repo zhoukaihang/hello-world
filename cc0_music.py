@@ -15,7 +15,7 @@ FREEPD = "0lhi/FreePD"
 OGA = "zuujis-cc0/opengameart-music"
 SAFARI = "SoundSafari/CC0-1.0-Music"
 CLASSICS = "Vocal classics"
-MIRROR = {-1: CLASSICS, -2: "Free Music Archive", -3: "Chosic"}
+MIRROR = {-1: CLASSICS, -2: "Free Music Archive", -3: "Chosic", -4: "Freesound"}
 SOURCES = ("FreePD", "OpenGameArt", *MIRROR.values())
 
 

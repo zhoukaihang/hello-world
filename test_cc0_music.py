@@ -29,8 +29,19 @@ class CC0Tests(unittest.TestCase):
                     find_recording("Martini Sunset", selection=selection)
             remote.assert_not_called()
 
+    def test_inline_search_is_local_and_capped(self):
+        with patch("song_search.open_remote") as fetch:
+            hits = search_recordings("music", catalog="Indexed")
+            self.assertGreater(hits["count"], 8)
+            self.assertEqual(len(hits["recordings"]), 8)
+            sparks = search_recordings("Sparks", catalog="Indexed")["recordings"]
+            self.assertIn(("Sparks", "Zane Little"), [(s["title"], s["artist"]) for s in sparks])
+            self.assertEqual(search_recordings("Sparks Coldplay", catalog="Indexed")["count"], 0)
+            fetch.assert_not_called()
+
     def test_more_cc0_audio_sources(self):
         for source, name, artist, folder in [
+            ("Freesound", "Fantasy classical themes", "theojt", "freesound.org"),
             ("Chosic", "Roller Fever", "Loyalty Freak Music", "chosic.com"),
             ("Free Music Archive", "2 Hour Delay", "HoliznaCC0", "freemusicarchive.org"),
         ]:

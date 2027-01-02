@@ -116,11 +116,11 @@ def direct_matches(entries, *, cancelled):
 def search_recordings(title, cancelled=lambda: False, *, catalog=None):
     """Rank metadata across the selected catalogs before retrieving any audio."""
     terms = [] if catalog in cc0_music.MIRROR.values() and title == "" else _terms(title)
-    if catalog not in (None, "Wikimedia Commons", "librosa", *cc0_music.SOURCES):
+    if catalog not in (None, "Indexed", "Wikimedia Commons", "librosa", *cc0_music.SOURCES):
         raise LinkError("Unknown recording catalog.")
     matches = {}
-    if not catalog or catalog in cc0_music.SOURCES:
-        matches.update(cc0_music.search(terms, words, catalog))
+    if catalog in (None, "Indexed", *cc0_music.SOURCES):
+        matches.update(cc0_music.search(terms, words, None if catalog == "Indexed" else catalog))
     errors = []
     for name, provider in [("Wikimedia Commons", _commons), ("librosa", _librosa)]:
         if catalog and catalog != name:
@@ -140,7 +140,11 @@ def search_recordings(title, cancelled=lambda: False, *, catalog=None):
         return (bool(item.get("excerpt") or item.get("short")), tokens != terms,
                 " ".join(terms) not in " ".join(tokens), len(tokens), item["title"].casefold())
 
-    result = {"recordings": sorted(matches.values(), key=rank)}
+    ordered = sorted(matches.values(), key=rank)
+    if catalog == "Indexed":
+        # A small local-only preview for the main search box.
+        return {"recordings": ordered[:8], "count": len(ordered)}
+    result = {"recordings": ordered}
     if errors:
         result["notice"] = " ".join(errors)
     return result

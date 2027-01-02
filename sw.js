@@ -1,4 +1,4 @@
-const version = "cadence-shell-v24";
+const version = "cadence-shell-v25";
 const files = [
   "./",
   "index.html",

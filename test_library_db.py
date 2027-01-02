@@ -18,6 +18,14 @@ class LibraryTests(unittest.TestCase):
     def request(self, action, **values):
         return self.library.manage({"action": action, **values}, cancelled=lambda: False)
 
+    def test_empty_library_and_no_playlists(self):
+        state = {"tracks": [], "lists": []}
+        self.request("save", revision=0, library=state)
+        self.assertEqual(self.request("load")["library"], state)
+        state["tracks"].append({"id": "own", "title": "My recording"})
+        self.request("save", revision=1, library=state)
+        self.assertEqual(self.request("load")["library"], state)
+
     def test_reopen_and_reject_stale_or_inconsistent_edits(self):
         self.assertEqual(self.request("load")["revision"], 0)
         state = {"tracks": [{"id": "0", "title": "First", "liked": True}],

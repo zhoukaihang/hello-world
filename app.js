@@ -23,36 +23,30 @@ const art = (i) => "images/" + (Number.isInteger(i) ? i : 1) + ".jpg";
 const artwork = (track) => track.cover && disk
   ? "./api/art/" + encodeURIComponent(track.id) + "?v=" + encodeURIComponent(track.cover)
   : art(track.art);
-const songs = [
-  "Golden Hour",
-  "Night Drive",
-  "Slow Burn",
-  "Into the Blue",
-  "Velvet Sky",
-  "Last Light",
-  "Drift Away",
-];
 let storageError;
 const disk = await openDownloads().catch((error) => {
   storageError = error;
   return null;
 });
 const library = disk?.library || JSON.parse(localStorage.cadence || "null") || {
-  tracks: songs.map((title, i) => ({
-    title,
-    id: String(i),
-    seed: i + 1,
-    art: i + 1,
-    artist: "Cadence Studio",
-    album: "Afterglow",
-    duration: 24,
-  })),
-  lists: [
-    { name: "Afterglow", art: 0, ids: songs.map((_, i) => String(i)) },
-    { name: "Late Nights", art: 2, ids: ["1", "4", "6"] },
-    { name: "Slow Mornings", art: 4, ids: ["0", "3", "5"] },
-  ],
+  tracks: [],
+  lists: [],
 };
+// Only retire the generated starter tracks. User imports have UUIDs and
+// scanned files have their own stable IDs. Never delete audio on disk.
+const starterIds = new Set(library.tracks.filter(t =>
+  /^[0-6]$/.test(t.id) && t.seed === Number(t.id) + 1 && t.artist === "Cadence Studio"
+  && !t.url && !t.scanned && !t.local).map(t => t.id));
+if (starterIds.size) {
+  const starters = new Map([["Afterglow", 0], ["Late Nights", 2], ["Slow Mornings", 4]]);
+  library.tracks = library.tracks.filter(t => !starterIds.has(t.id));
+  library.lists = library.lists.filter(list => {
+    const before = list.ids.length;
+    list.ids = list.ids.filter(key => !starterIds.has(key));
+    const starter = starters.has(list.name) && starters.get(list.name) === list.art;
+    return !starter || !before || list.ids.length > 0;
+  });
+}
 const { tracks, lists } = library,
   audio = new Audio(),
   dialog = $("dialog");
@@ -70,7 +64,7 @@ const fmt = (n) =>
   n
     ? Math.floor(n / 60) + ":" + String(Math.floor(n % 60)).padStart(2, "0")
     : "–:––";
-let page = lists[0],
+let page = "All Songs",
   current = tracks[0],
   currentEntry,
   queue = [],
@@ -121,6 +115,7 @@ const key = (t) => new URL("offline/" + t.id, location.href).href;
 
 const diskIds = new Set();
 for (const item of disk?.entries || []) {
+  if (/^[0-6]$/.test(item.id) && !find(item.id)) continue;
   diskIds.add(item.id);
   // A new browser profile can still see and play the files on this computer.
   let track = find(item.id);
@@ -479,7 +474,13 @@ function render() {
   }
   view = showSources(view);
   const showSource = !id("sources").hidden;
-  $("h1").textContent = q ? "Search results" : page.name || page;
+  const welcome = !converting && !q && page === "All Songs" && !view.length;
+  id("welcome").hidden = !welcome;
+  id("collection").classList.toggle("searching", !!q);
+  id("collection").classList.toggle("empty", welcome ||
+    (!!q && !view.length && !matchingLists.length && !showSource));
+  $("h1").textContent = q ? "In your library" : page.name || page;
+  scheduleSearch(q && sourceFilter === "all" ? id("search").value.trim() : "");
   id("kind").textContent = q ? "Search" : page.ids ? "Playlist" : "Library";
   id("cover").src = view[0]?.cover && !q ? artwork(view[0]) : art(q ? 7 : (page.art ?? 4));
   const videoList = view.length > 0 && view.every(t => t.videoId);
@@ -543,8 +544,13 @@ function render() {
     button(r, icon("ellipsis"), () => menu(t), "Options for " + t.title);
     id("tracks").append(r);
   });
-  id("current").innerHTML = song(current);
-  heart(id("current"), current);
+  current ||= tracks[0];
+  if (current) {
+    id("current").innerHTML = song(current);
+    heart(id("current"), current);
+  } else {
+    id("current").innerHTML = icon("music") + "Nothing playing";
+  }
   syncControls();
 }
 function playPlaylist(list) {
@@ -564,13 +570,13 @@ let request,
   clock,
   loading = false;
 function syncControls() {
-  id("volume").disabled = id("mute").disabled = !!player && !!current.spotifyUri;
-  id("toggle").disabled = id("seek").disabled = !!player?.manual;
+  id("volume").disabled = id("mute").disabled = !!player && !!current?.spotifyUri;
+  id("toggle").disabled = id("seek").disabled = !current || !!player?.manual;
   const paused = player ? player.paused : audio.paused;
   id("toggle").innerHTML = icon(paused ? "play" : "pause");
   id("toggle").title = loading ? "Cancel loading" : paused ? "Play" : "Pause";
   id("toggle").classList.toggle("loading", loading);
-  id("total").textContent = fmt(player?.duration || current.duration);
+  id("total").textContent = fmt(player?.duration || current?.duration);
   if (loading) id("current").querySelector("em").textContent = "Loading audio…";
   if (player) panel.update(current);
 }
@@ -809,7 +815,7 @@ async function start(t, remember = true, prepared = null, useVideo = false) {
   if (t.videoId) failedVideos.delete(t.videoId);
   if (!isEmbedded(t) && !id("videoDetails").hidden) id("closeVideo").click();
   $("output").hidden = true;
-  if (remember && current !== t) past.push(current);
+  if (remember && current && current !== t) past.push(current);
   release();
   const token = serial;
   current = t;
@@ -900,7 +906,7 @@ id("prev").onclick = () => {
 };
 audio.onplay = audio.onpause = syncControls;
 audio.onloadedmetadata = () => {
-  if (Number.isFinite(audio.duration)) {
+  if (current && Number.isFinite(audio.duration)) {
     current.duration = audio.duration;
     save();
     render();
@@ -934,12 +940,11 @@ id("mute").onclick = () => {
   player?.volume?.(audio.volume, audio.muted);
   id("mute").innerHTML = icon(audio.muted ? "volume-x" : "volume-2");
 };
-const searchHint = "Enter a song, playlist name or YouTube link and press Enter to play.";
 let lookup;
 function cancelLookup() {
   lookup?.abort();
   lookup = null;
-  id("songNotice").textContent = searchHint;
+  id("songNotice").textContent = "";
   id("findSong").removeAttribute("aria-busy");
 }
 
@@ -1018,11 +1023,134 @@ async function useRecording(title, signal, selection, download) {
   return { track, mp3 };
 }
 
+// The main field searches the bundled indexes only. Typing never sends a
+// title to a third-party service or starts a transfer of audio.
+let searchSession;
+function scheduleSearch(title) {
+  if (title.includes("://") || normalizedTitle(title).length < 2) title = "";
+  if ((searchSession?.title || "") === title) {
+    searchSession?.updates.forEach(update => update());
+    return;
+  }
+  clearTimeout(searchSession?.timer);
+  searchSession?.controller.abort();
+  searchSession = null;
+  const container = id("discovery");
+  container.replaceChildren();
+  container.hidden = !title;
+  if (!title) return;
+  container.textContent = "Searching recordings…";
+  // Surface short lists of personal matches before the catalog.
+  const localFirst = view.length <= 3 && (view.some(t => t.offline) || !id("playlistMatches").hidden);
+  if (localFirst) id("collection").after(container);
+  else id("collection").before(container);
+  const session = { title, controller: new AbortController(), updates: [] };
+  searchSession = session;
+  session.timer = setTimeout(() => searchChoices(session), 200);
+}
+
+function searchChoices(session) {
+  clearTimeout(session.timer);
+  const { title, controller: { signal } } = session;
+  async function read(route, catalog) {
+    const result = await catalogRequest(route, title, signal, undefined, catalog);
+    return result.json();
+  }
+  session.results ||= Promise.allSettled([read("recordings", "Indexed"), read("popular")])
+    .then(([free, charts]) => {
+      if (signal.aborted) return;
+      const recordings = free.value?.recordings || [];
+      const songs = charts.value?.songs || [];
+      const release = soundtrackRelease(title);
+      const incomplete = !!(free.reason || charts.reason);
+      showChoices(session, recordings, songs, release, incomplete);
+      return { recordings, songs, release, incomplete };
+    });
+  return session.results;
+}
+
+function showChoices(session, recordings, songs, release, incomplete) {
+  const { title, controller: { signal } } = session;
+  const container = id("discovery");
+  container.replaceChildren();
+  container.hidden = false;
+  function group(text) {
+    const heading = document.createElement("h2");
+    heading.textContent = text;
+    const list = document.createElement("ul");
+    list.className = "recordingList";
+    container.append(heading, list);
+    return list;
+  }
+  function message(text) {
+    const p = document.createElement("p");
+    p.textContent = text;
+    container.append(p);
+  }
+  function listing(list, title, subtitle) {
+    const row = document.createElement("li");
+    row.innerHTML = "<div><b>" + esc(title) + "</b><span>" + esc(subtitle) + "</span></div>";
+    const actions = document.createElement("div");
+    actions.className = "recordingActions";
+    row.append(actions);
+    list.append(row);
+    return actions;
+  }
+  const status = id("songNotice");
+  if (incomplete) message("Some search results are unavailable. Your local library still works.");
+  if (recordings.length) {
+    const results = group("Free recordings");
+    const busy = pending => {
+      session.busy = pending;
+      for (const control of results.querySelectorAll("button")) control.disabled = pending;
+      results.setAttribute("aria-busy", String(pending));
+    };
+    const report = error => {
+      if (!signal.aborted) status.textContent = error instanceof LinkError
+        ? error.message : "Could not load this recording. Check your connection and storage.";
+    };
+    for (const item of recordings) {
+      const match = showMatch(item, title, { results, status, signal, busy, report, inline: true });
+      session.updates.push(match.update);
+      if (recordings.length === 1) session.play = match.play;
+    }
+  }
+  if (release) {
+    const actions = listing(group("Soundtrack"), release[0], "Import an album you own to play it here.");
+    const link = document.createElement("a");
+    link.href = release[1];
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.innerHTML = "View release " + icon("external-link");
+    actions.append(link);
+    if (disk) button(actions, icon("plus") + "Import album", () => importFolder());
+  }
+  if (songs.length) {
+    const results = group("Chart listings");
+    const exact = songs.filter(s => normalizedTitle(s.title) === normalizedTitle(title));
+    for (const item of (exact.length ? exact : songs).slice(0, 4)) {
+      const match = chartMatch(item);
+      const actions = listing(results, item.title, item.artist + (match?.offline
+        ? " · In your library" : " · No MP3 included"));
+      if (match?.offline) {
+        button(actions, icon("play") + "Play", () => playList([match]));
+      } else {
+        button(actions, "Find release", () => findPurchase(item));
+        button(actions, icon("plus") + "Add file", () => addRecording(item));
+      }
+    }
+  }
+  if (!recordings.length && !songs.length && !release && !incomplete) {
+    message("No matches in the built-in catalogs. Try More recordings to search online.");
+    button(container, "Find a release", () => findPurchase());
+  }
+}
+
 id("findSong").onsubmit = async (event) => {
   event.preventDefault();
   const title = id("search").value.trim();
   const query = normalizedTitle(title);
-  if (!query || lookup) return;
+  if (!query || lookup || searchSession?.busy) return;
   if (sourceFilter === "local") {
     if (view.length) return playList(view);
     id("songNotice").textContent = "No local matches. Select All to use a link.";
@@ -1058,10 +1186,20 @@ id("findSong").onsubmit = async (event) => {
       .some((name) => normalizedTitle(name) === query));
   const videos = available.filter(t => t.videoId && videoSongTitle(t) === query);
   const local = exact.find((t) => t.offline) || exact.find((t) => localMatches.has(t.id)) || exact[0]
-    || (videos.length === 1 && videos[0])
-    || available.find((t) => t.searchTitle && normalizedTitle(t.searchTitle) === query);
-  queue = [];
-  if (local) return start(local);
+    || (videos.length === 1 && videos[0]);
+  if (exact.filter(t => t.offline && !isEmbedded(t)).length > 1) {
+    id("songNotice").textContent = "Choose a saved version in your library.";
+    return;
+  }
+  if (local && (local.offline || !local.catalog)) {
+    // An immediate Enter on a saved recording needs no catalog request.
+    // Leave the search and the current filtered list in place.
+    if (searchSession && !searchSession.results) {
+      clearTimeout(searchSession.timer);
+      id("discovery").hidden = true;
+    }
+    return playList([local]);
+  }
   if (videos.length > 1) {
     id("songNotice").textContent = "Several videos match. Choose a version below.";
     return;
@@ -1069,17 +1207,35 @@ id("findSong").onsubmit = async (event) => {
   const { preview } = searchLibrary(query);
   if (preview) return playPlaylist(preview);
 
-  stop();
+  if (!searchSession) {
+    if (local) return playList([local]);
+    id("songNotice").textContent = "Type at least two characters to search the catalogs.";
+    return;
+  }
+  const choices = await searchChoices(searchSession);
+  if (!choices || lookup || title !== id("search").value.trim()) return;
+  const { recordings, songs, release, incomplete } = choices;
+  const notice = id("songNotice");
+  // A shared song name does not establish the artist. Keep the current
+  // music playing until the listener picks the recording they meant.
+  if (songs.length || release || recordings.length > 1) {
+    notice.textContent = recordings.length ? "Choose the artist and recording below." : "";
+    return;
+  }
+  const saved = local || available.find(t => t.searchTitle && normalizedTitle(t.searchTitle) === query);
+  if (saved) return playList([saved]);
+  if (incomplete) return;
+  if (searchSession.play) return searchSession.play();
   lookup = new AbortController();
   const { signal } = lookup;
-  const notice = id("songNotice");
   id("findSong").setAttribute("aria-busy", "true");
-  notice.textContent = "Searching public-domain recordings and preparing MP3…";
+  notice.textContent = "Looking for a free recording…";
   try {
     const { track, mp3 } = await useRecording(title, signal);
     signal.throwIfAborted();
     lookup = null;
-    notice.textContent = searchHint;
+    notice.textContent = "";
+    queue = [];
     id("findSong").removeAttribute("aria-busy");
     start(track, true, mp3);
   } catch (error) {
@@ -1090,6 +1246,13 @@ id("findSong").onsubmit = async (event) => {
       : "Could not find or save this recording. Check your connection and storage.";
   }
 };
+document.addEventListener("keydown", event => {
+  if (dialog.open || !(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "f") return;
+  event.preventDefault();
+  id("search").focus();
+  id("search").select();
+});
+
 id("search").oninput = () => {
   if (sourceFilter !== "local") sourceFilter = "all";
   cancelLookup();
@@ -1160,18 +1323,39 @@ async function importAudio(file, title, artist) {
   return t;
 }
 
+function addRecording(item) {
+  const file = document.createElement("input");
+  file.type = "file";
+  file.accept = "audio/*";
+  file.onchange = async () => {
+    if (!file.files[0]) return;
+    if (dialog.open) dialog.close();
+    toast("Saving your recording…");
+    try {
+      const track = await importAudio(file.files[0], item.title, item.artist);
+      tracks.push(track);
+      save();
+      go("Downloads");
+      playList([track]);
+    } catch (error) {
+      toast(error instanceof LinkError ? error.message : "Could not import this recording.");
+    }
+  };
+  file.click();
+}
+
 function chooseChartSource(item) {
   modal(item.title);
   const { signal } = modalRequest;
   const help = document.createElement("p");
-  help.textContent = item.artist + " · Paste a YouTube video link to play here, or choose your recording to save in Downloads.";
+  help.textContent = item.artist + " · Paste a YouTube video link to play here.";
   dialog.append(help);
   const field = input("YouTube video URL", "url");
   const status = document.createElement("p");
   status.setAttribute("role", "status");
   dialog.append(status);
   const play = button(dialog, icon("play") + "Play YouTube video", async () => {
-    play.disabled = file.disabled = true;
+    play.disabled = true;
     try {
       const entry = await resolvePlayerLink(field.value.trim(), signal);
       if (signal.aborted) return;
@@ -1184,33 +1368,70 @@ function chooseChartSource(item) {
     } catch (error) {
       if (signal.aborted) return;
       status.textContent = error instanceof LinkError ? error.message : "Could not open this video.";
-      play.disabled = file.disabled = false;
+      play.disabled = false;
     }
   }, "", "primary");
   field.onkeydown = e => { if (e.key === "Enter") play.click(); };
-  const file = input("", "file");
-  file.accept = "audio/*";
-  file.setAttribute("aria-label", "Choose your recording");
-  file.onchange = async () => {
-    if (!file.files[0]) return;
-    play.disabled = file.disabled = true;
-    status.textContent = "Saving your recording…";
-    try {
-      const track = await importAudio(file.files[0], item.title, item.artist);
-      tracks.push(track);
-      save();
-      if (signal.aborted) return render();
-      dialog.close();
-      go("All Songs");
-      playList([track]);
-    } catch (error) {
-      if (signal.aborted) return;
-      status.textContent = error instanceof LinkError ? error.message : "Could not import this recording.";
-      play.disabled = file.disabled = false;
-      file.value = "";
-    }
-  };
   field.focus();
+}
+
+function showMatch(item, title, { results, status, signal, busy, report, inline }) {
+  const row = document.createElement("li");
+  const info = document.createElement("div");
+  const name = document.createElement("a");
+  name.textContent = item.title;
+  name.title = item.sourcePage ? "View the recording credit and license" : "View recording on Wikimedia Commons";
+  name.href = item.sourcePage || "https://commons.wikimedia.org/wiki/" + encodeURIComponent(item.fileName);
+  name.target = "_blank";
+  name.rel = "noopener noreferrer";
+  const details = document.createElement("span");
+  const size = item.size < 1048576
+    ? Math.ceil(item.size / 1024) + " KB" : (item.size / 1048576).toFixed(1) + " MB";
+  const credit = [...new Set([item.artist, item.catalog || "Wikimedia Commons",
+    item.excerpt ? "Excerpt" : item.short ? "Short or loop" : null].filter(Boolean))].join(" · ") + " · ";
+  info.append(name, details);
+  row.append(info);
+  const actions = document.createElement("div");
+  actions.className = "recordingActions";
+  row.append(actions);
+  async function choose(download) {
+    busy(true);
+    status.className = "";
+    status.textContent = (download ? "Saving " : "Preparing ") + item.title + "…";
+    try {
+      const { track, mp3 } = await useRecording(title, signal, item.url, download);
+      if (signal.aborted) return;
+      if (!download) {
+        if (!inline) {
+          dialog.close();
+          go(track.offline ? "Downloads" : "All Songs");
+        }
+        queue = [];
+        start(track, true, mp3);
+        return;
+      }
+      update();
+      render();
+      status.textContent = disk ? "MP3 saved to Downloads." : "Saved in this browser.";
+    } catch (error) {
+      report(error);
+    } finally {
+      if (!signal.aborted) busy(false);
+    }
+  }
+  const play = button(actions, icon("play") + "Play", () => choose(false));
+  play.setAttribute("aria-label", "Play " + item.title);
+  const download = button(actions, icon("arrow-down-to-line") + "Download", () => choose(true));
+  download.setAttribute("aria-label", "Download " + item.title);
+  function update() {
+    const saved = !!savedRecording(item.url);
+    download.hidden = saved;
+    row.classList.toggle("saved", saved);
+    details.textContent = credit + item.license + " · " + (saved ? "Downloaded" : size);
+  }
+  update();
+  results.append(row);
+  return { update, play: () => choose(false) };
 }
 
 function browseRecordings(initial = "") {
@@ -1229,6 +1450,7 @@ function browseRecordings(initial = "") {
         <option>OpenGameArt</option>
         <option>Free Music Archive</option>
         <option>Chosic</option>
+        <option>Freesound</option>
         <option>Wikimedia Commons</option>
         <option>librosa</option>
       </select>
@@ -1238,13 +1460,13 @@ function browseRecordings(initial = "") {
       <button class="primary">Search</button>
     </form>
     <p id="catalogStatus" role="status"></p>
-    <ul id="recordings"></ul>
+    <ul id="recordings" class="recordingList"></ul>
   `);
   const form = id("catalogSearch");
   const catalog = id("catalogSource");
   const field = form.querySelector("input");
   const popular = () => catalog.value === "Popular songs";
-  const browsable = () => popular() || ["Vocal classics", "Free Music Archive", "Chosic"].includes(catalog.value);
+  const browsable = () => popular() || ["Vocal classics", "Free Music Archive", "Chosic", "Freesound"].includes(catalog.value);
   const status = id("catalogStatus");
   const results = id("recordings");
   const busy = (pending) => {
@@ -1277,7 +1499,8 @@ function browseRecordings(initial = "") {
       go("All Songs");
       playList([match]);
     });
-    button(actions, match ? "Add another source" : "Choose source", () => chooseChartSource(item));
+    if (!match?.offline) button(actions, "Add file", () => addRecording(item));
+    button(actions, "Link YouTube", () => chooseChartSource(item));
     const more = document.createElement("details");
     more.innerHTML = "<summary>External links</summary>";
     actions.append(more);
@@ -1296,62 +1519,6 @@ function browseRecordings(initial = "") {
     else link("Search Spotify", "https://open.spotify.com/search/" + term);
     link("Search Apple Music", "https://music.apple.com/us/search?term=" + term);
     row.append(info, actions);
-    results.append(row);
-  }
-  function showMatch(item, title) {
-    const row = document.createElement("li");
-    const info = document.createElement("div");
-    const name = document.createElement("a");
-    name.textContent = item.title;
-    name.title = item.sourcePage ? "View the recording credit and license" : "View recording on Wikimedia Commons";
-    name.href = item.sourcePage || "https://commons.wikimedia.org/wiki/" + encodeURIComponent(item.fileName);
-    name.target = "_blank";
-    name.rel = "noopener noreferrer";
-    const details = document.createElement("span");
-    const size = item.size < 1048576
-      ? Math.ceil(item.size / 1024) + " KB" : (item.size / 1048576).toFixed(1) + " MB";
-    const credit = [...new Set([item.artist, item.catalog || "Wikimedia Commons",
-      item.excerpt ? "Excerpt" : item.short ? "Short or loop" : null].filter(Boolean))].join(" · ") + " · ";
-    details.textContent = credit + item.license + " · " + size;
-    info.append(name, details);
-    row.append(info);
-    const actions = document.createElement("div");
-    actions.className = "recordingActions";
-    row.append(actions);
-    async function choose(download) {
-      busy(true);
-      status.className = "";
-      status.textContent = (download ? "Saving " : "Preparing ") + item.title + "…";
-      try {
-        const { track, mp3 } = await useRecording(title, signal, item.url, download);
-        if (signal.aborted) return;
-        if (!download) {
-          dialog.close();
-          go(track.offline ? "Downloads" : "All Songs");
-          queue = [];
-          start(track, true, mp3);
-          return;
-        }
-        update();
-        render();
-        status.textContent = disk ? "MP3 saved to Downloads." : "Saved in this browser.";
-      } catch (error) {
-        report(error);
-      } finally {
-        if (!signal.aborted) busy(false);
-      }
-    }
-    const play = button(actions, icon("play") + "Play", () => choose(false));
-    play.setAttribute("aria-label", "Play " + item.title);
-    const download = button(actions, icon("arrow-down-to-line") + "Download", () => choose(true));
-    download.setAttribute("aria-label", "Download " + item.title);
-    function update() {
-      const saved = !!savedRecording(item.url);
-      download.hidden = saved;
-      row.classList.toggle("saved", saved);
-      if (saved) details.textContent = credit + item.license + " · Downloaded";
-    }
-    update();
     results.append(row);
   }
   form.onsubmit = async (event) => {
@@ -1387,7 +1554,7 @@ function browseRecordings(initial = "") {
         const end = Math.min(recordings.length, offset + 30);
         while (offset < end) {
           const item = recordings[offset++];
-          showMatch(item, title || item.title);
+          showMatch(item, title || item.title, { results, status, signal, busy, report });
         }
         if (offset < recordings.length) {
           const next = button(results, "Show more recordings", () => {
@@ -1429,7 +1596,7 @@ function browseRecordings(initial = "") {
     field.placeholder = popular() ? "Song or artist" : "Title, artist or genre";
     dialog.querySelector("h2").textContent = popular() ? "Popular songs" : "Find recordings";
     id("catalogHint").textContent = popular()
-      ? "Search US, global, Taiwan, Hong Kong, Japan and Singapore charts. Play matching files or saved YouTube links."
+      ? "Chart listings have no MP3. Add your own audio file or play a saved match."
       : "Search public-domain and CC0 audio. Play a recording or save a 192 kbps MP3.";
     status.textContent = "";
     field.focus();
@@ -1903,6 +2070,18 @@ function recordingCredits(t) {
     t.recordingArtist || t.chartArtist || t.artist.replace(/ - Topic$/i, "")];
 }
 
+function soundtrackRelease(title) {
+  const game = normalizedTitle(title).replace(/ (ost|soundtrack)$/, "");
+  if (game === "omori")
+    return ["OMORI OST on Bandcamp", "https://omori.bandcamp.com/album/omori-ost"];
+  if (game === "undertale")
+    return ["UNDERTALE Soundtrack on Bandcamp", "https://tobyfox.bandcamp.com/album/undertale-soundtrack"];
+  if (/^deltarune\b/.test(game))
+    return ["Toby Fox on Bandcamp", "https://tobyfox.bandcamp.com/music"];
+  if (game === "doki doki literature club")
+    return ["DDLC Fan Pack", "https://ddlc.moe/"];
+}
+
 function findPurchase(t) {
   modal("Find a release");
   const {signal} = modalRequest;
@@ -1969,14 +2148,8 @@ function findPurchase(t) {
     if (original && hasSpotifyMatch(t))
       link(services, "Spotify track ↗", "https://open.spotify.com/track/" + t.spotifyId);
     else link(services, "Spotify ↗", "https://open.spotify.com/search/" + keywords);
-    if (/^OMORI$/i.test(game))
-      link(links, "OMORI OST on Bandcamp ↗", "https://omori.bandcamp.com/album/omori-ost");
-    if (/^UNDERTALE$/i.test(game))
-      link(links, "UNDERTALE Soundtrack on Bandcamp ↗", "https://tobyfox.bandcamp.com/album/undertale-soundtrack");
-    if (/^DELTARUNE/i.test(game))
-      link(links, "Toby Fox on Bandcamp ↗", "https://tobyfox.bandcamp.com/music");
-    if (/^Doki Doki Literature Club!?$/i.test(game))
-      link(links, "DDLC Fan Pack ↗", "https://ddlc.moe/");
+    const release = soundtrackRelease(game);
+    if (release) link(links, release[0] + " ↗", release[1]);
     link(links, "Search Bandcamp ↗", "https://bandcamp.com/search?q=" + query);
     link(links, "Search Steam soundtracks ↗", "https://store.steampowered.com/search/?term=" + encodeURIComponent(game) + "&category1=990");
   }
@@ -2282,9 +2455,11 @@ function add() {
   };
 }
 id("add").onclick = id("importBtn").onclick = add;
+id("importMusic").onclick = () => disk ? importFolder(false) : add();
+id("exploreMusic").onclick = () => browseRecordings("Freesound");
 render();
 if (storageError) toast("Disk storage unavailable. Using this browser only.");
-if (disk && !disk.library) save();
+if (starterIds.size || (disk && !disk.library)) save();
 if (disk) rescan();
 
 // A launcher can select a playlist. Only a user gesture starts the player.

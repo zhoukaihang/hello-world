@@ -26,8 +26,8 @@
           <i data-i="search"></i>
           <input
             id="search"
-            placeholder="Song, playlist or YouTube link"
-            aria-label="Search songs, playlists or public-domain recordings"
+            placeholder="Search songs, artists or playlists"
+            aria-label="Search songs, artists or playlists, or paste a link"
             type="search"
             enterkeyhint="go"
             maxlength="160"
@@ -52,13 +52,23 @@
       </header>
       <div id="songTools" hidden>
         <button id="browseRecordings" type="button">
-          <i data-i="search"></i>Find recordings
+          <i data-i="search"></i>More recordings
         </button>
         <button id="browsePopular" type="button">
-          <i data-i="music"></i>Popular songs
+          <i data-i="music"></i>Browse charts
         </button>
         <p id="songNotice" role="status"></p>
       </div>
+      <div id="welcome" hidden>
+        <i data-i="audio-lines"></i>
+        <h2>Start your library</h2>
+        <p>Search above to play a recording or save an MP3 to Downloads.</p>
+        <div class="actions">
+          <button class="primary" id="importMusic"><i data-i="plus"></i>Import music</button>
+          <button id="exploreMusic"><i data-i="music"></i>Browse free music</button>
+        </div>
+      </div>
+      <div id="discovery" hidden></div>
       <div id="collection">
         <section>
           <div id="art"><img id="cover" alt="" /></div>

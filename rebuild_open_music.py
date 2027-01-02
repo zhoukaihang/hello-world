@@ -1,4 +1,4 @@
-"""Build metadata for two CC0 collections mirrored by SoundSafari, without downloading songs."""
+"""Build metadata for CC0 collections mirrored by SoundSafari, without downloading songs."""
 import argparse
 import csv
 import json
@@ -12,7 +12,14 @@ from popular import normalize
 # Restrict this selection to original work from CC0 music projects.
 ARTISTS = {
     "Monplaisir", "HoliznaCC0", "Komiku", "John Bartmann", "TRG Banks",
-    "Loyalty Freak Music", "Soft and Furious", "Kimiko Ishizaka",
+    "Loyalty Freak Music", "Soft and Furious", "Kimiko Ishizaka", "Zane Little",
+}
+# Individual music contributors in the CC0 Freesound mirror. Most of the
+# other material is field recordings, sound effects or fragments.
+FREESOUND = {
+    "theojt", "cheesepuff", "tyballer92", "skibkamusic", "zhr", "musicbymisterbates",
+    "warlightwolf", "benderhover", "klavo1985", "magmadiverrr", "nathangah",
+    "iamnexxed", "dantethehater", "migfus20", "vannipat", "akisloukas",
 }
 SKIP = re.compile(r"\b(sample|loop|cover|remix|demo|intro|outro|preview|teaser|excerpt|trailer|instrumental version|karaoke|mashup|snippet|short|sfx)\b", re.I)
 
@@ -26,6 +33,15 @@ def selections(tree):
         if (entry["mode"] != "100644" or not valid_path(path) or "/" in filename
                 or not filename.endswith(".mp3") or not 1000000 <= entry["size"] <= 64*1024*1024
                 or not re.fullmatch("[a-f0-9]{40}", entry["sha"])):
+            continue
+        if part == "freesound.org":
+            fields = filename[:-4].split("__")
+            if len(fields) != 3 or not fields[0].isdigit() or fields[1] not in FREESOUND:
+                continue
+            title = " ".join(re.split("[-_]+", fields[2])).capitalize()
+            if not title or SKIP.search(title) or "fan made" in title:
+                continue
+            yield (-4, path, title, fields[1], "Freesound", entry["size"], entry["sha"])
             continue
         if part == "chosic.com":
             name = filename[:-4].removesuffix("(chosic.com)").replace("_", " ")
@@ -51,7 +67,7 @@ def build(manifest):
             rows.append(row)
             seen.update((key, row[-1]))
     counts = Counter(r[4] for r in rows)
-    if len(counts) != 2:
+    if len(counts) != 3:
         raise ValueError("Missing a source")
     with INDEX.with_name("open_music.tsv").open("w", encoding="utf-8", newline="") as output:
         csv.writer(output, delimiter="\t", lineterminator="\n").writerows(rows)

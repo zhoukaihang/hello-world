@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_server import AD_LINK, HOST, fixtures, tone_video
+from test_server import AD_LINK, HOST, fixtures, seed_test_playlist, tone_video
 
 # No YouTube requests leave the browser during this test.
 MOCK_API = """
@@ -143,6 +143,7 @@ def run():
           URL.createObjectURL = blob => {const u=create(blob);urls.add(u);return u;};
           URL.revokeObjectURL = u => {urls.delete(u);revoke(u);};
         """)
+        seed_test_playlist(page)
         page.goto(f"http://127.0.0.1:{port}/")
         page.wait_for_selector("#tracks .song")
         page.wait_for_function(

@@ -6,6 +6,7 @@ import { setupVideoPanel } from "./panel.js";
 import { setupConverter } from "./converter.js";
 import { parsePlaylist } from "./csv.js";
 import { fetchPlaylist } from "./ytapi.js";
+import { search, album } from "./archive.js";
 import { demo, downloadAudio, encode } from "./sound.js";
 const $ = (s) => document.querySelector(s),
   id = (s) => $("#" + s);
@@ -1015,17 +1016,21 @@ function add() {
       submit();
     }
   };
+  button(dialog, icon("search") + "Find free music", findMusic);
   link.focus();
   dialog.insertAdjacentHTML(
     "beforeend",
-    "<p class='local'>Or choose an audio, video or playlist CSV file.</p>",
+    "<p class='local'>Or choose audio, video or playlist CSV files.</p>",
   );
   const file = input("", "file");
   file.accept = "audio/*,video/*,.csv";
+  file.multiple = true;
   file.onchange = async () => {
-    const f = file.files[0];
+    const files = [...file.files];
+    const f = files[0];
     if (!f) return;
     dialog.close();
+    if (files.length > 1) return importFiles(files, name.value.trim());
     if (/\.csv$/i.test(f.name)) return importCSV(f, name.value.trim());
     toast("Importing audio…");
     try {
@@ -1037,6 +1042,111 @@ function add() {
       toast("Import failed. Check browser storage and media format.");
     }
   };
+}
+async function importFiles(files, title) {
+  const list = { name: title || "My files", art: 6, ids: [] };
+  let failed = 0;
+  for (const [i, f] of files.entries()) {
+    toast("Importing " + (i + 1) + " of " + files.length + "…");
+    try {
+      const t = make(f.name.replace(/\.[^.]+$/, ""));
+      t.local = true;
+      t.album = list.name;
+      await store(t, f.type === "audio/mpeg" ? f : await encode(f));
+      tracks.push(t);
+      list.ids.push(t.id);
+      save();
+    } catch {
+      failed++;
+    }
+  }
+  if (!list.ids.length) return toast("Import failed. Check the files.");
+  lists.push(list);
+  save();
+  selectIfIdle(find(list.ids[0]));
+  go(list);
+  toast(
+    "Imported " + list.ids.length + " files" +
+      (failed ? ", " + failed + " failed" : ""),
+  );
+}
+function findMusic() {
+  modal("Find free music");
+  const words = input("Artist, title or style", "search");
+  words.setAttribute("aria-label", "Search free music");
+  const status = document.createElement("p");
+  status.setAttribute("role", "status");
+  const results = document.createElement("div");
+  const controller = new AbortController();
+  const { signal } = controller;
+  dialog.addEventListener("close", () => controller.abort(), { once: true });
+  async function run(work) {
+    status.className = "";
+    status.textContent = "Loading…";
+    try {
+      await work();
+    } catch (error) {
+      if (signal.aborted) return;
+      status.className = "error";
+      status.textContent =
+        error instanceof LinkError ? error.message : "Something went wrong.";
+    }
+  }
+  const go = () =>
+    run(async () => {
+      const found = await search(words.value, signal);
+      results.replaceChildren();
+      status.textContent = found.length
+        ? "Choose an album to add. Check its licence before sharing."
+        : "Nothing found. Try other words.";
+      for (const item of found)
+        button(
+          results,
+          icon("plus") +
+            esc(item.title + " · " + item.artist + " · " + item.license),
+          () =>
+            run(async () => {
+              const found = await album(item, signal);
+              if (signal.aborted) return;
+              dialog.close();
+              addAlbum(found);
+            }),
+        );
+    });
+  button(dialog, icon("search") + "Search", go, "", "primary");
+  words.onkeydown = (e) => {
+    if (e.key === "Enter") go();
+  };
+  dialog.append(status, results);
+  dialog.insertAdjacentHTML(
+    "beforeend",
+    "<p>More free music: " +
+      [
+        ["Free Music Archive", "https://freemusicarchive.org/"],
+        ["Jamendo", "https://www.jamendo.com/"],
+        ["Bandcamp", "https://bandcamp.com/"],
+      ]
+        .map(
+          ([label, url]) =>
+            `<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`,
+        )
+        .join(" · ") +
+      "</p>",
+  );
+  words.focus();
+}
+function addAlbum(result) {
+  const list = { name: result.title, art: 6, ids: [] };
+  for (const entry of result.tracks) {
+    const t = { ...make(entry.title, entry.url), ...entry, album: result.title };
+    tracks.push(t);
+    list.ids.push(t.id);
+  }
+  lists.push(list);
+  save();
+  selectIfIdle(find(list.ids[0]));
+  go(list);
+  toast("Added " + list.ids.length + " songs");
 }
 async function importCSV(file, title) {
   try {

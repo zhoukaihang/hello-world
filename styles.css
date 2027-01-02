@@ -1046,3 +1046,6 @@ dialog textarea {
   font: inherit;
   resize: vertical;
 }
+dialog a {
+  color: var(--red);
+}

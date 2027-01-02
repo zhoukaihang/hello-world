@@ -8,6 +8,7 @@ Cadence is a music player for macOS 13+ and browsers. Users build playlists from
 - YouTube playlist CSV import (`csv.js`). Unplayable videos are skipped during playback.
 - One **Add music** dialog (accepts several links), repeat, playlist rename/delete and save-all-offline. MP3 conversion lives only under **Converter**.
 - Full YouTube playlist import with the listener’s own Data API key (`ytapi.js`). Tested with a simulated API only.
+- Internet Archive search (`archive.js`), tested with a simulated API only, and multi-file import.
 - Library, favorites, shuffle, queue, offline playback and a YouTube panel with optional ad filtering.
 - **Converter → Download to Library** saves audio from supported links, playlist entries or local files. **Extract audio** prepares a temporary export. Both actions reuse the same result.
 - MP3 defaults to 192 kbps. Users can select alternate tracks or export M4A, WAV, FLAC or original audio in MKA.

@@ -86,6 +86,16 @@ def run():
         ad_hits = []
 
         def block_external(route):
+            cors = {"Access-Control-Allow-Origin": "*"}
+            if route.request.url.startswith("https://archive.org/advancedsearch.php?"):
+                doc = {"identifier": "free-album", "title": "Free <Album>", "creator": "Maker",
+                       "licenseurl": "https://creativecommons.org/licenses/by/4.0/"}
+                route.fulfill(json={"response": {"docs": [doc]}}, headers=cors)
+                return
+            if route.request.url == "https://archive.org/metadata/free-album":
+                files = [{"name": "disc 1/One #1.mp3"}, {"name": "Two.mp3", "title": "Two"}, {"name": "cover.jpg"}]
+                route.fulfill(json={"files": files}, headers=cors)
+                return
             if route.request.url.startswith("https://www.googleapis.com/youtube/v3/"):
                 # 260 videos over six pages, plus one deleted entry.
                 page_no = int(re.search(r"pageToken=(\d+)", route.request.url + "&pageToken=0").group(1))
@@ -358,6 +368,24 @@ def run():
         page.click("dialog .primary")
         expect(page.locator("#tracks .song")).to_have_count(260)
         expect(page.locator("output")).to_contain_text("skipped 1")
+
+        page.click("#add")
+        page.get_by_text("Find free music").click()
+        page.fill("dialog input[type=search]", "piano")
+        page.click("dialog .primary")
+        page.get_by_text("Free <Album> · Maker · CC BY").click()
+        expect(page.locator("h1")).to_have_text("Free <Album>")
+        expect(page.locator("#tracks .song")).to_have_count(2)
+        stored = page.evaluate("localStorage.cadence")
+        assert "https://archive.org/download/free-album/disc%201/One%20%231.mp3" in stored
+
+        page.click("#add")
+        page.set_input_files(
+            "dialog input[type=file]",
+            [{"name": n, "mimeType": "audio/mpeg", "buffer": b"ID3"} for n in ("a.mp3", "b.mp3")],
+        )
+        expect(page.locator("h1")).to_have_text("My files")
+        expect(page.locator("#tracks .song")).to_have_count(2)
 
         page.get_by_text("Morning", exact=True).first.click()
         page.locator("#tracks .row").first.locator("button").last.click()

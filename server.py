@@ -30,6 +30,7 @@ STATIC = {
     "spotify.js",
     "csv.js",
     "ytapi.js",
+    "archive.js",
     "panel.js",
     "styles.css",
     "sw.js",

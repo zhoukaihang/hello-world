@@ -1,4 +1,4 @@
-const version = "cadence-shell-v12";
+const version = "cadence-shell-v13";
 const files = [
   "./",
   "index.html",
@@ -39,6 +39,7 @@ self.addEventListener("activate", (event) => {
       caches.delete("cadence-shell-v9"),
       caches.delete("cadence-shell-v10"),
       caches.delete("cadence-shell-v11"),
+      caches.delete("cadence-shell-v12"),
     ]),
   );
 });

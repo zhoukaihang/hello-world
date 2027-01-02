@@ -427,6 +427,7 @@ function expandPlaylist(group, ids) {
   items[0].liked = group.liked;
   tracks.splice(index, 1, ...items);
   queue = queue.flatMap((entry) => (entry === group ? items : [entry]));
+  context = context.flatMap((entry) => (entry === group ? items : [entry]));
   past = past.map((entry) => (entry === group ? items[0] : entry));
   for (const list of lists) {
     const at = list.ids.indexOf(group.id);

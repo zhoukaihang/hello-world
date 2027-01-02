@@ -20,7 +20,9 @@ The server listens on loopback for personal use. A static host such as GitHub Pa
 
 ## Large YouTube playlists
 
-YouTube’s embedded player loads only about 200 videos of a playlist. To keep a longer one, export it as CSV and choose that file under **Add music**. The file needs a `Video ID` column. `Video Title`, `Channel Name`, `Duration`, `Playlist Title` and `Availability Status` are used when present, and unavailable videos are skipped.
+**One link** · Create a YouTube Data API key in Google Cloud (enable **YouTube Data API v3**, then **Credentials → Create API key**). Paste a playlist link under **Add music** and enter the key in the field that appears. Cadence then lists every video with its title. The key stays in this browser and is sent only to Google. Private playlists and YouTube Mixes cannot be listed.
+
+**CSV file** · YouTube’s embedded player loads only about 200 videos of a playlist. To keep a longer one, export it as CSV and choose that file under **Add music**. The file needs a `Video ID` column. `Video Title`, `Channel Name`, `Duration`, `Playlist Title` and `Availability Status` are used when present, and unavailable videos are skipped.
 
 ## Audio Converter
 

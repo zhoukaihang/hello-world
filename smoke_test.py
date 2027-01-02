@@ -86,6 +86,21 @@ def run():
         ad_hits = []
 
         def block_external(route):
+            if route.request.url.startswith("https://www.googleapis.com/youtube/v3/"):
+                # 260 videos over six pages, plus one deleted entry.
+                page_no = int(re.search(r"pageToken=(\d+)", route.request.url + "&pageToken=0").group(1))
+                items = [
+                    {"snippet": {"title": f"Song {n}", "videoOwnerChannelTitle": "Band - Topic",
+                                 "resourceId": {"videoId": f"vid{n:08d}"}}}
+                    for n in range(page_no * 50, min(page_no * 50 + 50, 260))
+                ]
+                body = {"items": items}
+                if page_no < 5:
+                    body["nextPageToken"] = str(page_no + 1)
+                else:
+                    items.append({"snippet": {"title": "Deleted video", "resourceId": {"videoId": "gone0000000"}}})
+                route.fulfill(json=body, headers={"Access-Control-Allow-Origin": "*"})
+                return
             if route.request.url == SPOTIFY_API:
                 route.fulfill(content_type="application/javascript", body=MOCK_SPOTIFY)
                 return
@@ -336,6 +351,13 @@ def run():
         for mode in ("all", "one", "off"):
             page.click("#repeat")
             expect(page.locator("#repeat")).to_have_attribute("title", "Repeat: " + mode)
+
+        page.click("#add")
+        page.fill("dialog textarea", "https://www.youtube.com/playlist?list=PL_big")
+        page.fill("dialog input[type=password]", "test-key")
+        page.click("dialog .primary")
+        expect(page.locator("#tracks .song")).to_have_count(260)
+        expect(page.locator("output")).to_contain_text("skipped 1")
 
         page.get_by_text("Morning", exact=True).first.click()
         page.locator("#tracks .row").first.locator("button").last.click()

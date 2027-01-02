@@ -5,6 +5,7 @@ import { loadAudio, resolveLink, isEmbed, LinkError } from "./links.js";
 import { setupVideoPanel } from "./panel.js";
 import { setupConverter } from "./converter.js";
 import { parsePlaylist } from "./csv.js";
+import { fetchPlaylist } from "./ytapi.js";
 import { demo, downloadAudio, encode } from "./sound.js";
 const $ = (s) => document.querySelector(s),
   id = (s) => $("#" + s);
@@ -891,6 +892,14 @@ function add() {
   const link = document.createElement("textarea");
   link.placeholder = "Paste one link, or several on separate lines";
   dialog.append(link);
+  // With a key, one playlist link lists every song. Without one, YouTube's
+  // player loads the playlist and stops at about 200.
+  const apiKey = input("YouTube API key (lists every song)", "password");
+  apiKey.value = localStorage.cadenceYouTubeKey || "";
+  apiKey.setAttribute("aria-label", "YouTube API key");
+  apiKey.autocomplete = "off";
+  apiKey.hidden = true;
+  link.oninput = () => (apiKey.hidden = !/youtu.*[?&]list=/.test(link.value));
   const name = input("Song or playlist name (optional)");
   link.setAttribute("aria-label", "Links");
   name.maxLength = 120;
@@ -901,7 +910,7 @@ function add() {
   const { signal } = controller;
   dialog.addEventListener("close", () => controller.abort(), { once: true });
   function setBusy(busy) {
-    for (const control of [link, name, file, addLink])
+    for (const control of [link, apiKey, name, file, addLink])
       control.disabled = busy;
   }
   async function resolveAll() {
@@ -929,6 +938,18 @@ function add() {
       const result = await resolveAll();
       if (signal.aborted) return;
       const title = name.value.trim();
+      const playlistId = result.tracks.length === 1 && result.tracks[0].playlistId;
+      const key = apiKey.value.trim();
+      if (!apiKey.hidden) localStorage.cadenceYouTubeKey = key;
+      if (playlistId && key) {
+        const full = await fetchPlaylist(playlistId, key, signal, (count) => {
+          status.textContent = "Found " + count + " songs…";
+        });
+        if (signal.aborted) return;
+        dialog.close();
+        saveList(full, title);
+        return;
+      }
       const items = result.tracks.map((entry, i) => ({
         ...make(entry.title, entry.url),
         ...entry,
@@ -1022,35 +1043,38 @@ async function importCSV(file, title) {
     const result = parsePlaylist(await file.text());
     if (!result?.tracks.length)
       return toast("This CSV has no playable YouTube videos.");
-    const ids = result.tracks.map((entry, i) => {
-      let t = tracks.find((old) => old.url === entry.url);
-      if (!t) {
-        t = { ...make(entry.title, entry.url), ...entry };
-        t.art = (i % 7) + 1;
-        t.album = title || result.title;
-        tracks.push(t);
-      }
-      return t.id;
-    });
-    const list = {
-      name: title || result.title,
-      playlistId: result.playlistId,
-      art: 6,
-      ids,
-    };
-    lists.push(list);
-    save();
-    selectIfIdle(find(ids[0]));
-    go(list);
-    toast(
-      "Imported " +
-        ids.length +
-        " songs" +
-        (result.skipped ? ", skipped " + result.skipped : ""),
-    );
+    saveList(result, title);
   } catch {
     toast("Could not import this CSV. Check the file and browser storage.");
   }
+}
+function saveList(result, title) {
+  const ids = result.tracks.map((entry, i) => {
+    let t = tracks.find((old) => old.url === entry.url);
+    if (!t) {
+      t = { ...make(entry.title, entry.url), ...entry };
+      t.art = (i % 7) + 1;
+      t.album = title || result.title;
+      tracks.push(t);
+    }
+    return t.id;
+  });
+  const list = {
+    name: title || result.title,
+    playlistId: result.playlistId,
+    art: 6,
+    ids,
+  };
+  lists.push(list);
+  save();
+  selectIfIdle(find(ids[0]));
+  go(list);
+  toast(
+    "Imported " +
+      ids.length +
+      " songs" +
+      (result.skipped ? ", skipped " + result.skipped : ""),
+  );
 }
 id("add").onclick = add;
 render();

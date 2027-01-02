@@ -1,6 +1,7 @@
 import { macFilter, setupFilter } from "./filter.js";
 import { createPlayer } from "./youtube.js";
-import { loadAudio, resolveLink, LinkError } from "./links.js";
+import { createPlayer as createSpotifyPlayer } from "./spotify.js";
+import { loadAudio, resolveLink, isEmbed, LinkError } from "./links.js";
 import { setupVideoPanel } from "./panel.js";
 import { setupConverter } from "./converter.js";
 import { demo, downloadAudio, encode } from "./sound.js";
@@ -223,6 +224,8 @@ function render() {
   id("meta").textContent =
     view.length === 1 && view[0].playlistId
       ? "YouTube playlist • Load on play"
+      : view.length === 1 && /^spotify:(playlist|album|show):/.test(view[0].spotifyUri)
+        ? "Spotify " + view[0].spotifyUri.split(":")[1] + " • Load on play"
       : view.length +
         " song" +
         (view.length === 1 ? "" : "s") +
@@ -268,6 +271,8 @@ function syncControls() {
   id("total").textContent = fmt(player?.duration || current.duration);
   if (loading) id("current").querySelector("em").textContent = "Loading audio…";
   if (player) panel.update(current);
+  // Spotify's embed offers no volume control.
+  id("volume").disabled = id("mute").disabled = !!(player && current.spotifyUri);
 }
 
 function release() {
@@ -329,12 +334,12 @@ if (["127.0.0.1", "localhost"].includes(location.hostname)) {
 id("videoQueue").onclick = () => enqueue(current);
 id("videoSave").onclick = () => choosePlaylist(current);
 id("videoLibrary").onclick = () => {
-  modal("Saved videos");
-  const videos = tracks.filter((t) => t.videoId || t.playlistId);
+  modal("Saved links");
+  const videos = tracks.filter(isEmbed);
   if (!videos.length) {
     dialog.insertAdjacentHTML(
       "beforeend",
-      "<p>Videos you open here will appear in this list.</p>",
+      "<p>Links you open here will appear in this list.</p>",
     );
   }
   for (const video of videos) action(video.title, () => start(video), "play");
@@ -354,12 +359,15 @@ function playVideoLink(entry) {
     }
   }
   let track = tracks.find(
-    (t) => t.url === entry.url && (t.videoId || t.playlistId),
+    (t) => t.url === entry.url && isEmbed(t),
   );
   if (!track) {
     track = { ...make(entry.title, entry.url), ...entry };
     tracks.push(track);
-    if (entry.playlistId) {
+    if (
+      entry.playlistId ||
+      /^spotify:(playlist|album|show):/.test(entry.spotifyUri)
+    ) {
       const list = {
         name: entry.title,
         playlistId: entry.playlistId,
@@ -418,7 +426,8 @@ function expandPlaylist(group, ids) {
 function openVideo(t, token) {
   panel.open(t);
   let items = [];
-  player = createPlayer(id("video"), t, {
+  const create = t.spotifyUri ? createSpotifyPlayer : createPlayer;
+  player = create(id("video"), t, {
     onPlaylist(ids) {
       if (token === serial) items = expandPlaylist(t, ids);
     },
@@ -457,7 +466,7 @@ async function start(t, remember = true) {
   release();
   const token = serial;
   current = t;
-  if (t.videoId || t.playlistId) {
+  if (isEmbed(t)) {
     render();
     openVideo(t, token);
     return;
@@ -652,8 +661,8 @@ id("queue").onclick = () => {
   if (queue.length) action("Clear queue", () => (queue = []), "trash-2");
 };
 async function source(t, signal, bitrate) {
-  if (t.videoId || t.playlistId)
-    throw new LinkError("YouTube is for playback only.");
+  if (isEmbed(t))
+    throw new LinkError("YouTube and Spotify are for playback only.");
   const cached = t.id ? await cache.match(key(t)) : null;
   if (cached) return cached.blob();
   if (t.seed) return demo(t.seed);
@@ -762,9 +771,9 @@ function menu(t) {
       },
       "trash-2",
     );
-  else if (!t.videoId && !t.playlistId)
+  else if (!isEmbed(t))
     action("Save offline", () => convert(t, true), "arrow-down-to-line");
-  if (!t.videoId && !t.playlistId)
+  if (!isEmbed(t))
     action("Export MP3", () => convert(t, false), "arrow-down-to-line");
   if (page.ids && !id("search").value)
     action(
@@ -805,7 +814,7 @@ function add() {
   modal("Add music");
   dialog.insertAdjacentHTML(
     "beforeend",
-    "<p>Paste a YouTube link, media page, audio or video file, M3U or PLS playlist, or podcast feed. Only the links are saved until you play a song.</p>",
+    "<p>Paste a YouTube or Spotify link, media page, audio or video file, M3U or PLS playlist, or podcast feed. Only the links are saved until you play a song.</p>",
   );
   const link = input("Video or playlist URL", "url"),
     name = input("Song or playlist name (optional)");
@@ -857,6 +866,8 @@ function add() {
           toast(
             "Press Play to open this playlist in YouTube’s embedded player.",
           );
+        else if (items[0].spotifyUri && items.length === 1)
+          toast("Press Play to open this in Spotify’s player.");
         else toast("Imported " + items.length + " song links");
       } else {
         const [item] = items;
@@ -864,9 +875,9 @@ function add() {
           item.title = title;
           item.customTitle = true;
         }
-        if (exportOnly && (item.videoId || item.playlistId))
+        if (exportOnly && isEmbed(item))
           throw new LinkError(
-            "YouTube plays online in its embedded player. Choose Import link to add it.",
+            "YouTube and Spotify play online in their own players. Choose Import link to add it.",
           );
         dialog.close();
         if (exportOnly) await convert(item, false);
@@ -901,7 +912,7 @@ function add() {
   link.focus();
   dialog.insertAdjacentHTML(
     "beforeend",
-    "<p>Use media you have permission to play or convert. YouTube uses its own player and is online only.</p><p class='local'>Import a local file to save an offline copy.</p>",
+    "<p>Use media you have permission to play or convert. YouTube and Spotify use their own players and are online only.</p><p class='local'>Import a local file to save an offline copy.</p>",
   );
   const file = input("", "file");
   file.accept = "audio/*,video/*";

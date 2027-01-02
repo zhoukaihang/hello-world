@@ -1,4 +1,4 @@
-import { LinkError, resolveLink } from "./links.js";
+import { LinkError, isEmbed, resolveLink } from "./links.js";
 import { filtering } from "./filter.js";
 import { downloadAudio, encode } from "./sound.js";
 
@@ -197,7 +197,7 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
     status("Checking link…");
     const { kind, tracks } = await resolveLink(link.value, signal);
     signal.throwIfAborted();
-    if (kind !== "playlist" || tracks[0]?.playlistId) return tracks[0];
+    if (kind !== "playlist" || isEmbed(tracks[0])) return tracks[0];
 
     playlist = tracks;
     select.add(new Option("Choose a track", ""));
@@ -289,11 +289,11 @@ export function setupConverter({ source, saveTrack, playVideo, playTrack }) {
       const track = local ? null : await getTrack(signal);
       signal.throwIfAborted();
       if (!local && !track) return;
-      if (track?.videoId || track?.playlistId) {
+      if (track && isEmbed(track)) {
         video = track;
         id("convertWatch").hidden = false;
         status(
-          "YouTube supports playback only. To convert your own video, choose Local file.",
+          "YouTube and Spotify support playback only. To convert your own file, choose Local file.",
         );
         return;
       }

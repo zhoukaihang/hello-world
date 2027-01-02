@@ -47,6 +47,32 @@ onYouTubeIframeAPIReady();
 """
 
 
+SPOTIFY_API = "https://open.spotify.com/embed/iframe-api/v1"
+MOCK_SPOTIFY = """
+onSpotifyIframeApiReady({
+  createController(mount, options, done) {
+    const on = {};
+    const send = (isPaused, position) => {
+      window.spotifyPaused = isPaused;
+      on.playback_update({data:{isPaused, position, duration:20000}});
+    };
+    window.spotifyUri = options.uri;
+    window.spotifySend = send;
+    mount.textContent = "Mock Spotify player";
+    done({
+      addListener(name, fn) {
+        on[name] = fn;
+        if (name === "playback_update") setTimeout(() => on.ready(), 5);
+      },
+      play() { send(false, 0); },
+      togglePlay() { send(!window.spotifyPaused, 5000); },
+      seek() {}, destroy() {},
+    });
+  },
+});
+"""
+
+
 def check_mp3_download(page):
     with page.expect_download() as download:
         page.click("#downloadMP3")
@@ -82,6 +108,9 @@ def run():
         ad_hits = []
 
         def block_external(route):
+            if route.request.url == SPOTIFY_API:
+                route.fulfill(content_type="application/javascript", body=MOCK_SPOTIFY)
+                return
             if route.request.url == AD_LINK:
                 ad_hits.append(AD_LINK)
                 route.fulfill(content_type="text/plain", body="mock ad")
@@ -284,6 +313,28 @@ def run():
         check_mp3_download(page)
         assert audio_requests == before_video + [HOST + "/clip.mp4"]
         page.click("#closeVideo")
+
+        page.click("#openVideoPanel")
+        with patch("media._spotify_title", lambda ref, *a, **k: ref):
+            page.fill("#videoLink", "https://open.spotify.com/track/" + "a" * 22)
+            page.click("#playVideo")
+            expect(page.locator("#panelHeading")).to_have_text("Spotify")
+            expect(page.locator("#toggle .pause")).to_be_visible()
+            expect(page.locator("#volume")).to_be_disabled()
+            page.click("#toggle")
+            expect(page.locator("#toggle .play")).to_be_visible()
+            page.screenshot(path=os.getenv("SHOT") or os.devnull, type="png")
+            # A finished song hands over to the queue, or stops the player.
+            page.evaluate("spotifySend(false, 19500); spotifySend(true, 0)")
+            expect(page.locator("#video")).not_to_contain_text("Mock Spotify player")
+            page.click("#closeVideo")
+            expect(page.locator("#volume")).to_be_enabled()
+            paste("https://open.spotify.com/playlist/" + "b" * 22 + "?si=x")
+            expect(page.locator("h1")).to_have_text("Spotify playlist")
+            page.click("#playAll")
+            expect(page.locator("#video")).to_contain_text("Mock Spotify player")
+            assert page.evaluate("spotifyUri") == "spotify:playlist:" + "b" * 22
+            page.click("#closeVideo")
 
         page.get_by_text("Morning", exact=True).first.click()
         page.locator("#tracks .row").first.locator("button").last.click()

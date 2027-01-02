@@ -1,11 +1,12 @@
 """Cadence link resolution and on-demand audio preparation."""
 
+import json
 import os
 import re
 import tempfile
 import time
 from contextlib import contextmanager
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from audio_extract import ExtractionError, extract_bytes
 from catalog import filename, parse_document
@@ -42,6 +43,43 @@ YOUTUBE = {
     "www.youtube-nocookie.com",
     "youtube-nocookie.com",
 }
+
+
+def spotify(url):
+    """Return the official embed URI for a public Spotify link."""
+    parts = urlsplit(url)
+    if parts.hostname != "open.spotify.com":
+        return None
+    match = re.fullmatch(
+        r"(?:/intl-[A-Za-z-]+)?(?:/embed)?(?:/user/[^/]+)?"
+        r"/(track|album|playlist|episode|show)/([A-Za-z0-9]{22})/?",
+        parts.path,
+    )
+    if not match:
+        return None
+    kind, key = match.groups()
+    return {
+        "spotifyUri": f"spotify:{kind}:{key}",
+        "url": f"https://open.spotify.com/{kind}/{key}",
+        "title": f"Spotify {kind}",
+        "artist": "Spotify",
+    }
+
+
+def _spotify_title(reference, cancelled, *, filter_ads):
+    """Ask Spotify's public oEmbed endpoint for the name. Playback works without it."""
+    query = urlencode({"url": reference["url"]})
+    try:
+        with open_remote(
+            f"https://open.spotify.com/oembed?{query}", filter_ads=filter_ads
+        ) as (_, response):
+            body = b"".join(_chunks(response, DOCUMENT_LIMIT, cancelled))
+        title = json.loads(body).get("title")
+    except (LinkError, ValueError, AttributeError):
+        return reference
+    if isinstance(title, str) and title.strip():
+        reference["title"] = " ".join(title.split())[:160]
+    return reference
 
 
 def youtube(url):
@@ -137,7 +175,14 @@ def _chunks(response, limit, cancelled):
 
 def _single(track):
     return {
-        "kind": "playlist" if "playlistId" in track else "track",
+        "kind": (
+            "playlist"
+            if "playlistId" in track
+            or track.get("spotifyUri", "").startswith(
+                ("spotify:playlist:", "spotify:album:", "spotify:show:")
+            )
+            else "track"
+        ),
         "title": track["title"],
         "tracks": [track],
     }
@@ -148,6 +193,8 @@ def resolve(url, cancelled=lambda: False, *, filter_ads=True):
     reference = youtube(url)
     if reference:
         return _single(reference)
+    if reference := spotify(url):
+        return _single(_spotify_title(reference, cancelled, filter_ads=filter_ads))
     _check_source(url)
     direct = _single({"url": url, "title": filename(url)})
     if urlsplit(url).path.lower().endswith(MEDIA):
@@ -155,6 +202,8 @@ def resolve(url, cancelled=lambda: False, *, filter_ads=True):
     # Inspect only the supplied document, never the items it references.
     with open_remote(url, filter_ads=filter_ads) as (final, response):
         if reference := youtube(final):
+            return _single(reference)
+        if reference := spotify(final):
             return _single(reference)
         _check_source(final)
         mime = _content_type(response)
@@ -164,6 +213,8 @@ def resolve(url, cancelled=lambda: False, *, filter_ads=True):
         result = parse_document(final, mime, body)
     for track in result["tracks"]:
         if reference := youtube(track["url"]):
+            track.update(reference, title=track["title"])
+        elif reference := spotify(track["url"]):
             track.update(reference, title=track["title"])
         elif result["kind"] == "track":
             # Refresh the publisher's media URL each time the page is played.

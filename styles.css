@@ -828,6 +828,19 @@ label.filterSetting {
   border-radius: 12px;
   background: #09090e;
 }
+#videoPanel.spotify #panelHeading svg {
+  display: none;
+}
+.volume :disabled {
+  opacity: 0.35;
+}
+#videoStage.spotify {
+  aspect-ratio: auto;
+  height: 352px;
+}
+#videoStage.spotify #video > div:empty::before {
+  content: "Loading Spotify…";
+}
 #video,
 #videoEmpty {
   position: absolute;

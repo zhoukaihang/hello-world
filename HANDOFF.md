@@ -4,6 +4,7 @@ Cadence is a music player for macOS 13+ and browsers. Users build playlists from
 
 ## Working now
 
+- Spotify tracks, albums, playlists, episodes and shows play in Spotify’s official embed (`spotify.js`). Tested with a simulated player only.
 - Library, favorites, shuffle, queue, offline playback and a YouTube panel with optional ad filtering.
 - **Converter → Download to Library** saves audio from supported links, playlist entries or local files. **Extract audio** prepares a temporary export. Both actions reuse the same result.
 - MP3 defaults to 192 kbps. Users can select alternate tracks or export M4A, WAV, FLAC or original audio in MKA.
@@ -23,5 +24,6 @@ Cadence is a music player for macOS 13+ and browsers. Users build playlists from
 
 ## Next steps
 
+0. Check Spotify playback with a real account in a browser and in the Mac app, where WebKit may allow previews only.
 1. Test launch, upgrade from 1.1, export and offline replay on real Macs. Builds are ad hoc signed. Developer ID signing and Apple notarization remain pending.
 2. Run `python3 server.py` locally. See **Verify** in `README.md` for regression tests.

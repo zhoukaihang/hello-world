@@ -1,4 +1,4 @@
-import { resolveLink, LinkError } from "./links.js";
+import { resolveLink, isEmbed, LinkError } from "./links.js";
 import { downloadAudio, encode } from "./sound.js";
 
 const id = (name) => document.getElementById(name);
@@ -11,6 +11,10 @@ function status(el, message = "", error = false) {
 function isYouTube(url) {
   const host = new URL(url).hostname.toLowerCase().replace(/\.$/, "");
   return /(^|\.)(youtube\.com|youtube-nocookie\.com|youtu\.be)$/.test(host);
+}
+
+function isSpotify(url) {
+  return new URL(url).hostname.toLowerCase() === "open.spotify.com";
 }
 
 // An explicit source is always required. The player and its URL are never
@@ -63,13 +67,13 @@ function setupConverter(source) {
         input = file.files[0];
         title = input.name.replace(/\.[^.]+$/, "");
       } else {
-        if (isYouTube(link.value))
+        if (isYouTube(link.value) || isSpotify(link.value))
           throw new LinkError(
-            "YouTube is for playback only. Choose your own file or a direct media link.",
+            "YouTube and Spotify are for playback only. Choose your own file or a direct media link.",
           );
         const result = await resolveLink(link.value, signal);
         const [track] = result.tracks;
-        if (result.kind !== "track" || track.videoId || track.playlistId)
+        if (result.kind !== "track" || isEmbed(track))
           throw new LinkError(
             "Use a direct link to a single audio or video file.",
           );
@@ -163,13 +167,13 @@ export function setupVideoPanel({ play, stopVideo, source }) {
     link.disabled = submit.disabled = true;
     status(message, "Opening link…");
     try {
-      if (!isYouTube(link.value))
-        throw new LinkError("Paste a YouTube video or playlist link.");
+      if (!isYouTube(link.value) && !isSpotify(link.value))
+        throw new LinkError("Paste a YouTube or Spotify link.");
       const { tracks } = await resolveLink(link.value, signal);
       if (signal.aborted) return;
       const [entry] = tracks;
-      if (!entry.videoId && !entry.playlistId)
-        throw new LinkError("This is not a YouTube video or playlist.");
+      if (!isEmbed(entry))
+        throw new LinkError("This link cannot be played here.");
       play(entry);
       link.value = "";
       status(message);
@@ -179,7 +183,7 @@ export function setupVideoPanel({ play, stopVideo, source }) {
           message,
           error instanceof LinkError
             ? error.message
-            : "Could not open this video.",
+            : "Could not open this link.",
           true,
         );
     } finally {
@@ -195,6 +199,13 @@ export function setupVideoPanel({ play, stopVideo, source }) {
     open(track) {
       show();
       status(message);
+      const service = track.spotifyUri ? "Spotify" : "YouTube";
+      id("panelHeading").lastChild.textContent = service;
+      id("videoStage").classList.toggle("spotify", !!track.spotifyUri);
+      id("videoPanel").classList.toggle("spotify", !!track.spotifyUri);
+      id("spotifyNote").hidden = !track.spotifyUri;
+      id("videoSource").title = "Open on " + service;
+      id("videoSource").setAttribute("aria-label", "Open on " + service);
       id("video").hidden = id("videoDetails").hidden = false;
       id("videoEmpty").hidden = true;
       this.update(track);
@@ -204,6 +215,9 @@ export function setupVideoPanel({ play, stopVideo, source }) {
       id("videoSource").href = track.url;
     },
     clear() {
+      id("videoStage").classList.remove("spotify");
+      id("videoPanel").classList.remove("spotify");
+      id("spotifyNote").hidden = true;
       id("video").hidden = id("videoDetails").hidden = true;
       id("videoEmpty").hidden = false;
     },

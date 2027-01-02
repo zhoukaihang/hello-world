@@ -2,6 +2,8 @@ import { filtering } from "./filter.js";
 // A plain static host can still play direct links and read CORS-enabled M3U files.
 // Never fall back to a browser request after the backend rejects a link.
 export class LinkError extends Error {}
+// Entries that play in an official embedded player and cannot be saved.
+export const isEmbed = (t) => !!(t.videoId || t.playlistId || t.spotifyUri);
 
 async function post(route, url, signal, bitrate) {
   let response;

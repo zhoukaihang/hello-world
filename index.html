@@ -39,7 +39,7 @@
             aria-label="YouTube"
             title="YouTube and MP3 tools"
           >
-            <i data-i="youtube"></i><span>YouTube</span>
+            <i data-i="youtube"></i><span>Player</span>
           </button>
         </div>
       </header>
@@ -224,8 +224,8 @@
               a time.
             </p>
             <p>
-              YouTube links open in the player. Spotify and Apple Music links
-              can’t be exported.
+              YouTube and Spotify links open in the player. Those and Apple Music
+              links can’t be exported.
             </p>
           </details>
         </div>
@@ -244,8 +244,8 @@
         </button>
         <button
           id="closeVideo"
-          title="Close YouTube panel"
-          aria-label="Close YouTube panel"
+          title="Close player panel"
+          aria-label="Close player panel"
         >
           <i data-i="x"></i>
         </button>
@@ -255,15 +255,15 @@
         <input
           type="url"
           id="videoLink"
-          placeholder="Video or playlist link"
-          aria-label="YouTube video or playlist link"
+          placeholder="YouTube or Spotify link"
+          aria-label="YouTube or Spotify link"
           required
         />
         <button
           id="playVideo"
           type="submit"
-          title="Play YouTube link"
-          aria-label="Play YouTube link"
+          title="Play link"
+          aria-label="Play link"
         >
           <i data-i="play"></i>
         </button>
@@ -272,11 +272,15 @@
       <div id="videoStage">
         <div id="videoEmpty">
           <i data-i="video"></i>
-          <b>Play a YouTube video</b>
+          <b>Play from YouTube or Spotify</b>
           <span>Paste a link above to get started</span>
         </div>
         <div id="video" hidden></div>
       </div>
+      <p id="spotifyNote" class="panelStatus" hidden>
+        For full songs, log in to Spotify in this browser. Otherwise you may
+        only hear previews. Volume is set on your device.
+      </p>
       <div id="videoDetails" hidden>
         <div class="panelHeading">
           <h3 id="videoTitle"></h3>
@@ -297,7 +301,7 @@
         </div>
       </div>
       <div class="videoTools">
-        <button id="videoLibrary"><i data-i="library"></i>Saved videos</button>
+        <button id="videoLibrary"><i data-i="library"></i>Saved links</button>
         <a
           target="_blank"
           rel="noopener noreferrer"

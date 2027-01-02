@@ -43,7 +43,7 @@ python3 -I -B .agents/skills/extract-audio/scripts/extract_audio.py "video.mov" 
 
 The desktop layout has three columns and a bottom playback bar. Click **YouTube** beside **Import link** to open the right column. On smaller screens it opens over the playlist. The bottom controls work with both normal audio and the embedded player.
 
-- Paste a YouTube video or playlist link and press the play button. **Saved videos** lists YouTube references in your library. **Browse YouTube** opens the full site in a separate tab.
+- Paste a YouTube or Spotify link and press the play button. **Saved links** lists YouTube and Spotify references in your library. **Browse YouTube** opens the full site in a separate tab.
 - Use **Add to queue** or **Add to playlist** under the video. Closing the panel stops the embedded player and leaves regular audio alone.
 - **Video to MP3** has its own source selector. Choose **My file** to convert a browser-readable file locally, or **Direct link** for an authorized media file, then click **Download MP3**. This saves a download without adding a copy to the Cadence library. YouTube links only work in the player.
 
@@ -84,11 +84,14 @@ The extension remains available under **YouTube → Ad blocker → Optional brow
 | A public MP3, M4A, WAV, Ogg, FLAC, MP4, WebM or similar file | Cadence saves the URL. At playback FFmpeg prepares the first audio stream. |
 | A public page containing standard HTML audio, video or direct Open Graph media | Cadence reads the page and saves a reference. A single-media page is checked again at play time. Multiple media elements form a playlist. |
 | A UTF-8 M3U, non-HLS M3U8, PLS or RSS/Atom podcast feed | Cadence creates a playlist from the listed files or enclosures. Relative paths resolve against the published document. |
+| A Spotify track, album, playlist, episode or show on `open.spotify.com` | Spotify’s official embedded player loads on play. |
 | A YouTube video, Short, YouTube Music or playlist link | The official visible YouTube player loads on play. Links with a valid `list` parameter select the playlist. Remove that parameter to import just the video. |
 
 YouTube playlists start as one linked entry. When the player returns up to 300 video IDs, Cadence expands them into songs and fills in titles as you play them. Otherwise the playlist stays in the embedded player. YouTube controls availability, advertising, buffering and embedding permissions. Playback requires internet access and may require an extra click. YouTube items have no MP3 or offline option.
 
-Use only links you have permission to play or convert. Private pages, subscription catalogs, DRM, HLS and sites requiring their own JavaScript players are unsupported outside the official YouTube integration. The backend does not sign into hosts or reuse browser cookies. Avoid sensitive links, since full source URLs can be saved in the library. An expired or deleted source may need to be imported again.
+Spotify plays online only, in its own player. Full songs need a Spotify login in the same browser; otherwise you may hear previews. The player has no volume control, and a playlist, album or show stays one entry that does not advance the Cadence queue when it ends. Short `spotify.link` addresses are unsupported.
+
+Use only links you have permission to play or convert. Private pages, subscription catalogs, DRM, HLS and sites requiring their own JavaScript players are unsupported outside the official YouTube and Spotify players. The backend does not sign into hosts or reuse browser cookies. Avoid sensitive links, since full source URLs can be saved in the library. An expired or deleted source may need to be imported again.
 
 ## Temporary and offline storage
 

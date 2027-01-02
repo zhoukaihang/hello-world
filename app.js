@@ -153,6 +153,7 @@ function song(t) {
     esc(t.title) +
     "<em>" +
     esc(t.artist) +
+    (t.offline ? " • ✓ Saved" : "") +
     "</em></b>"
   );
 }
@@ -236,6 +237,9 @@ function render() {
         (view.length === 1 ? "" : "s") +
         (view.length && view.every((t) => t.duration)
           ? "  •  " + fmt(view.reduce((a, t) => a + t.duration, 0)) + " total"
+          : "") +
+        (view.some((t) => t.offline)
+          ? "  •  " + view.filter((t) => ready(t)).length + " play offline"
           : "");
   if (!view.length) id("tracks").innerHTML = "<p>No songs here yet.</p>";
   view.forEach((t, i) => {
@@ -486,12 +490,34 @@ function openVideo(t, token) {
   clock = setInterval(showTime, 300);
 }
 
+// Road trips: songs that play without a connection.
+const ready = (t) => !isEmbed(t) && (t.offline || t.seed);
+function skip(reason) {
+  let i = queue.findIndex(ready);
+  if (i < 0 && repeat === "all") {
+    queue = context.filter((t) => ready(t) && t !== current);
+    i = queue.length ? 0 : -1;
+  }
+  if (i < 0) {
+    stop();
+    return toast(reason);
+  }
+  toast("Skipped " + current.title + ". Playing a saved song.");
+  start(queue.splice(i, 1)[0]);
+}
 async function start(t, remember = true) {
   $("output").hidden = true;
   if (remember && current !== t) past.push(current);
   release();
   const token = serial;
   current = t;
+  if ("mediaSession" in navigator)
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: t.title,
+      artist: t.artist || "",
+    });
+  if (!navigator.onLine && !ready(t))
+    return skip("No signal, and no saved songs are queued.");
   if (isEmbed(t)) {
     render();
     openVideo(t, token);
@@ -501,6 +527,11 @@ async function start(t, remember = true) {
   const { signal } = request;
   loading = !!t.url && !t.offline;
   render();
+  // Weak signal: don't wait forever when a saved song is available.
+  const slow = setTimeout(() => {
+    if (token === serial && !ready(t) && queue.some(ready))
+      skip("Connection too slow.");
+  }, 20000);
   try {
     const cached = t.offline ? await cache.match(key(t)) : null;
     const blob = cached
@@ -523,12 +554,13 @@ async function start(t, remember = true) {
       toast("Press Play to start the prepared song.");
       return;
     }
-    stop();
-    toast(
+    skip(
       err instanceof LinkError
         ? err.message
         : "Cannot play this source. Check the link or media format.",
     );
+  } finally {
+    clearTimeout(slow);
   }
 }
 function shuffle(arr) {
@@ -567,6 +599,21 @@ id("next").onclick = () => {
   toast("Queue is empty");
 };
 audio.onended = finish;
+// A stream that drops partway through.
+audio.onerror = () => {
+  if (!loading && current && !ready(current) && audio.currentTime > 0)
+    skip("Lost the connection.");
+};
+// Lock screen, headphone and car controls.
+if ("mediaSession" in navigator)
+  for (const [action, button] of [
+    ["play", "toggle"],
+    ["pause", "toggle"],
+    ["previoustrack", "prev"],
+    ["nexttrack", "next"],
+  ])
+    navigator.mediaSession.setActionHandler(action, () => id(button).click());
+addEventListener("offline", () => toast("No signal. Unsaved songs will be skipped."));
 id("prev").onclick = () => {
   if (player && player.time <= 3 && player.previous()) return;
   if ((player?.time ?? audio.currentTime) > 3 || !past.length) {
@@ -706,7 +753,8 @@ async function saveAll(songs) {
   saving = true;
   const wanted = songs.filter((t) => !isEmbed(t) && !t.offline);
   const skipped = songs.filter(isEmbed).length;
-  let saved = 0;
+  let saved = 0,
+    full = false;
   for (const [i, t] of wanted.entries()) {
     toast("Saving " + (i + 1) + " of " + wanted.length + "…");
     try {
@@ -715,11 +763,19 @@ async function saveAll(songs) {
       saved++;
       save();
       render();
-    } catch {}
+    } catch (err) {
+      // No point trying the rest once storage is full.
+      if ((full = err.name === "QuotaExceededError")) break;
+    }
   }
   saving = false;
   toast(
     "Saved " + saved + " of " + wanted.length + " songs" +
+      (full
+        ? ". Storage is full. Free some space"
+        : saved < wanted.length
+          ? ". Run it again with better signal"
+          : "") +
       (skipped ? ". YouTube and Spotify can’t be saved" : ""),
   );
 }
@@ -754,6 +810,8 @@ async function source(t, signal, bitrate) {
   return bitrate ? encode(raw, signal, bitrate) : raw;
 }
 async function store(t, blob) {
+  // Ask the browser not to evict saved songs when space runs low.
+  await navigator.storage?.persist?.().catch(() => {});
   await cache.put(key(t), new Response(blob));
   t.offline = true;
 }

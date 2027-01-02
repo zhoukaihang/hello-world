@@ -1,4 +1,4 @@
-const version = "cadence-shell-v13";
+const version = "cadence-shell-v15";
 const files = [
   "./",
   "index.html",
@@ -40,6 +40,8 @@ self.addEventListener("activate", (event) => {
       caches.delete("cadence-shell-v10"),
       caches.delete("cadence-shell-v11"),
       caches.delete("cadence-shell-v12"),
+      caches.delete("cadence-shell-v13"),
+      caches.delete("cadence-shell-v14"),
     ]),
   );
 });
@@ -74,8 +76,14 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(external(event.request, url.hostname.replace(/\.$/, "")));
   } else if (urls.includes(event.request.url))
     event.respondWith(
-      fetch(event.request).catch(async () =>
-        (await caches.open(version)).match(event.request),
-      ),
+      (async () => {
+        const saved = await (await caches.open(version)).match(event.request);
+        if (!saved) return fetch(event.request);
+        // One bar of signal can hang for minutes, so fall back after 3 s.
+        return Promise.race([
+          fetch(event.request).catch(() => saved),
+          new Promise((done) => setTimeout(done, 3000, saved)),
+        ]);
+      })(),
     );
 });

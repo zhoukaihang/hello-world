@@ -57,6 +57,8 @@ const fmt = (n) =>
 let page = lists[0],
   current = tracks[0],
   queue = [],
+  context = [],
+  repeat = "off",
   past = [],
   view = [],
   timer,
@@ -257,6 +259,7 @@ function render() {
 }
 function playList(arr, i = 0) {
   if (!arr.length) return toast("Add a song first");
+  context = arr.slice();
   queue = arr.slice(i + 1);
   start(arr[i]);
 }
@@ -297,15 +300,24 @@ function stop() {
   render();
 }
 function finish() {
-  if (queue.length) start(queue.shift());
+  if (repeat === "one") start(current, false);
+  else if (queue.length) start(queue.shift());
+  else if (repeat === "all" && context.includes(current)) playList(context);
   else stop();
 }
+id("repeat").onclick = () => {
+  repeat = { off: "all", all: "one", one: "off" }[repeat];
+  const button = id("repeat");
+  button.classList.toggle("on", repeat !== "off");
+  button.classList.toggle("one", repeat === "one");
+  button.title = "Repeat: " + repeat;
+  button.setAttribute("aria-label", button.title);
+};
 const panel = setupVideoPanel({
   play: playVideoLink,
   stopVideo: () => {
     if (player) stop();
   },
-  source,
 });
 const refreshConverter = setupConverter({
   source,
@@ -546,6 +558,7 @@ id("toggle").onclick = () => {
 id("next").onclick = () => {
   if (player?.next()) return;
   if (queue.length) return start(queue.shift());
+  if (repeat === "all" && context.includes(current)) return playList(context);
   if (!player && !loading && !audio.src && view.length > 1)
     return playList(view, 1);
   toast("Queue is empty");
@@ -642,7 +655,14 @@ id("create").onclick = () => create();
 id("options").onclick = () => {
   modal("Playlist options");
   action("New playlist", () => create());
-  action("Import music", add);
+  action("Add music", add);
+  if (view.some((t) => !isEmbed(t) && !t.offline))
+    action("Save all as MP3 for offline", () => saveAll(view), "arrow-down-to-line");
+  if (page.ids) {
+    const list = page;
+    action("Rename playlist", () => rename(list), "settings-2");
+    action("Delete playlist", () => remove(list), "trash-2");
+  }
   if (page.ids)
     action("Add songs from library", () => {
       modal("Add a song");
@@ -659,6 +679,47 @@ id("options").onclick = () => {
         action("Import new music", add);
     });
 };
+function rename(list) {
+  modal("Rename playlist");
+  const name = input("Playlist name");
+  name.value = list.name;
+  name.select();
+  action("Save name", () => {
+    if (!name.value.trim()) return toast("Enter a playlist name");
+    list.name = name.value.trim();
+    save();
+    render();
+  }, "check");
+}
+function remove(list) {
+  if (!confirm("Delete " + list.name + "? Its songs stay under All Songs.")) return;
+  lists.splice(lists.indexOf(list), 1);
+  save();
+  go("All Songs");
+}
+let saving = false;
+async function saveAll(songs) {
+  if (saving) return toast("Already saving songs");
+  saving = true;
+  const wanted = songs.filter((t) => !isEmbed(t) && !t.offline);
+  const skipped = songs.filter(isEmbed).length;
+  let saved = 0;
+  for (const [i, t] of wanted.entries()) {
+    toast("Saving " + (i + 1) + " of " + wanted.length + "…");
+    try {
+      const blob = await source(t);
+      await store(t, blob.type === "audio/mpeg" ? blob : await encode(blob));
+      saved++;
+      save();
+      render();
+    } catch {}
+  }
+  saving = false;
+  toast(
+    "Saved " + saved + " of " + wanted.length + " songs" +
+      (skipped ? ". YouTube and Spotify can’t be saved" : ""),
+  );
+}
 id("queue").onclick = () => {
   modal("Up next");
   if (!queue.length)
@@ -825,11 +886,13 @@ function add() {
   modal("Add music");
   dialog.insertAdjacentHTML(
     "beforeend",
-    "<p>Paste a YouTube or Spotify link, media page, audio or video file, M3U or PLS playlist, or podcast feed. Only the links are saved until you play a song.</p>",
+    "<p>YouTube, Spotify, audio, video, playlist or podcast links.</p>",
   );
-  const link = input("Video or playlist URL", "url"),
-    name = input("Song or playlist name (optional)");
-  link.setAttribute("aria-label", "Video or playlist URL");
+  const link = document.createElement("textarea");
+  link.placeholder = "Paste one link, or several on separate lines";
+  dialog.append(link);
+  const name = input("Song or playlist name (optional)");
+  link.setAttribute("aria-label", "Links");
   name.maxLength = 120;
   const status = document.createElement("p");
   status.setAttribute("role", "status");
@@ -838,15 +901,32 @@ function add() {
   const { signal } = controller;
   dialog.addEventListener("close", () => controller.abort(), { once: true });
   function setBusy(busy) {
-    for (const control of [link, name, file, addLink, exportLink])
+    for (const control of [link, name, file, addLink])
       control.disabled = busy;
   }
-  const submit = async (exportOnly) => {
+  async function resolveAll() {
+    const links = link.value.split(/\s+/).filter(Boolean);
+    if (links.length < 2) return resolveLink(links[0] || "", signal);
+    const found = [];
+    let failed = 0;
+    for (const [i, url] of links.entries()) {
+      status.textContent = "Checking link " + (i + 1) + " of " + links.length + "…";
+      try {
+        found.push(...(await resolveLink(url, signal)).tracks);
+      } catch (error) {
+        if (signal.aborted) throw error;
+        failed++;
+      }
+    }
+    if (!found.length) throw new LinkError("None of these links could be loaded.");
+    return { kind: "playlist", title: "My mix", tracks: found, failed };
+  }
+  const submit = async () => {
     status.className = "";
     status.textContent = "Checking link…";
     setBusy(true);
     try {
-      const result = await resolveLink(link.value, signal);
+      const result = await resolveAll();
       if (signal.aborted) return;
       const title = name.value.trim();
       const items = result.tracks.map((entry, i) => ({
@@ -855,10 +935,6 @@ function add() {
         art: ((tracks.length + i) % 7) + 1,
       }));
       if (result.kind === "playlist") {
-        if (exportOnly)
-          throw new LinkError(
-            "Import the playlist to choose an individual song.",
-          );
         const list = {
           name: title || result.title,
           ids: items.map((t) => t.id),
@@ -879,20 +955,19 @@ function add() {
           );
         else if (items[0].spotifyUri && items.length === 1)
           toast("Press Play to open this in Spotify’s player.");
-        else toast("Imported " + items.length + " song links");
+        else
+          toast(
+            "Imported " + items.length + " song links" +
+              (result.failed ? ", " + result.failed + " failed" : ""),
+          );
       } else {
         const [item] = items;
         if (title) {
           item.title = title;
           item.customTitle = true;
         }
-        if (exportOnly && isEmbed(item))
-          throw new LinkError(
-            "YouTube and Spotify play online in their own players. Choose Import link to add it.",
-          );
         dialog.close();
-        if (exportOnly) await convert(item, false);
-        else insert(item);
+        insert(item);
       }
     } catch (error) {
       if (signal.aborted) return;
@@ -907,23 +982,22 @@ function add() {
   };
   const addLink = button(
     dialog,
-    icon("link") + "Import link",
-    () => submit(false),
+    icon("plus") + "Add",
+    submit,
     "",
     "primary",
   );
-  const exportLink = button(
-    dialog,
-    icon("arrow-down-to-line") + "Convert link to MP3",
-    () => submit(true),
-  );
   link.onkeydown = name.onkeydown = (e) => {
-    if (e.key === "Enter" && !addLink.disabled) submit(false);
+    if (e.key === "Enter" && !e.shiftKey && !addLink.disabled) {
+      if (e.target === link && !e.metaKey && !e.ctrlKey && link.value.includes("\n")) return;
+      e.preventDefault();
+      submit();
+    }
   };
   link.focus();
   dialog.insertAdjacentHTML(
     "beforeend",
-    "<p>Use media you have permission to play or convert. YouTube and Spotify use their own players and are online only.</p><p class='local'>Import a local file to save an offline copy, or a YouTube playlist CSV export.</p>",
+    "<p class='local'>Or choose an audio, video or playlist CSV file.</p>",
   );
   const file = input("", "file");
   file.accept = "audio/*,video/*,.csv";
@@ -978,7 +1052,7 @@ async function importCSV(file, title) {
     toast("Could not import this CSV. Check the file and browser storage.");
   }
 }
-id("add").onclick = id("importBtn").onclick = add;
+id("add").onclick = add;
 render();
 if (!macFilter && "serviceWorker" in navigator)
   navigator.serviceWorker.register("./sw.js");

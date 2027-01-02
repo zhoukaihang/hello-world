@@ -4,7 +4,6 @@ import json
 import os
 import re
 import shutil
-import subprocess
 import threading
 import time
 import zipfile
@@ -13,7 +12,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 
-from test_server import AD_LINK, HOST, fixtures, tone_video
+from test_server import AD_LINK, HOST, fixtures
 
 # No YouTube requests leave the browser during this test.
 MOCK_API = """
@@ -73,27 +72,6 @@ onSpotifyIframeApiReady({
 """
 
 
-def check_mp3_download(page):
-    with page.expect_download() as download:
-        page.click("#downloadMP3")
-    assert download.value.suggested_filename.lower().endswith(".mp3")
-    probe = subprocess.check_output(
-        [
-            "ffprobe",
-            "-v",
-            "error",
-            "-show_entries",
-            "stream=codec_name:format=duration",
-            "-of",
-            "json",
-            str(download.value.path()),
-        ]
-    )
-    info = json.loads(probe)
-    assert info["streams"] == [{"codec_name": "mp3"}], info
-    assert 1.9 < float(info["format"]["duration"]) < 2.2, info
-
-
 def run():
     with fixtures() as (port, requests), sync_playwright() as api:
         browser = api.chromium.launch(
@@ -144,8 +122,8 @@ def run():
         )
 
         def paste(url):
-            page.click("#importBtn")
-            page.fill("dialog input[type=url]", url)
+            page.click("#add")
+            page.fill("dialog textarea", url)
             page.click("dialog .primary")
 
         panel = page.locator("#videoPanel")
@@ -155,7 +133,6 @@ def run():
         page.click("#openVideoPanel")
         expect(panel).to_be_visible()
         expect(page.locator("#videoLink")).to_be_visible()
-        expect(page.locator("#downloadMP3")).to_be_disabled()
         page.click("#blockerHelp")
         expect(page.locator("dialog h2")).to_have_text("Cadence Ad Blocker")
         expect(page.locator("#filterToggle")).to_be_checked()
@@ -298,20 +275,8 @@ def run():
         assert len(reopened["tracks"]) == len(saved["tracks"])
         assert len(reopened["lists"]) == len(saved["lists"])
 
-        page.set_input_files(
-            "#mp3File",
-            {"name": "tone.mp4", "mimeType": "video/mp4", "buffer": tone_video()},
-        )
-        check_mp3_download(page)
-        page.click("#useLink")
-        page.fill("#mp3Link", video_url)
-        page.click("#downloadMP3")
-        expect(page.locator("#mp3Status")).to_contain_text("YouTube")
         assert audio_requests == before_video
         assert len(embeds) == 1
-        page.fill("#mp3Link", HOST + "/clip.mp4")
-        check_mp3_download(page)
-        assert audio_requests == before_video + [HOST + "/clip.mp4"]
         page.click("#closeVideo")
 
         page.click("#openVideoPanel")
@@ -351,6 +316,27 @@ def run():
         expect(page.locator("#tracks .song")).to_have_count(2)
         expect(page.locator("#tracks")).to_contain_text('Comma, "quoted"')
 
+        # Several links become one playlist; a bad one is reported, not fatal.
+        paste(HOST + "/clip.mp4\nnot-a-link\n" + HOST + "/watch")
+        expect(page.locator("h1")).to_have_text("My mix")
+        expect(page.locator("#tracks .song")).to_have_count(2)
+        expect(page.locator("output")).to_contain_text("1 failed")
+        page.click("#options")
+        page.get_by_text("Rename playlist").click()
+        page.fill("dialog input", "Road trip")
+        page.get_by_text("Save name").click()
+        expect(page.locator("h1")).to_have_text("Road trip")
+        page.click("#options")
+        page.get_by_text("Save all as MP3 for offline").click()
+        expect(page.locator("output")).to_contain_text("Saved 2 of 2")
+        page.once("dialog", lambda d: d.accept())
+        page.click("#options")
+        page.get_by_text("Delete playlist").click()
+        expect(page.locator("#lists")).not_to_contain_text("Road trip")
+        for mode in ("all", "one", "off"):
+            page.click("#repeat")
+            expect(page.locator("#repeat")).to_have_attribute("title", "Repeat: " + mode)
+
         page.get_by_text("Morning", exact=True).first.click()
         page.locator("#tracks .row").first.locator("button").last.click()
         page.get_by_text("Save offline", exact=True).click()
@@ -366,7 +352,7 @@ def run():
         browser.close()
         print(
             "Passed lazy playback, temporary URL release, simulated YouTube, "
-            "queue and playlist saving, MP3 downloads, and offline replay."
+            "queue, playlist editing, batch links and offline replay."
         )
 
 

@@ -88,7 +88,7 @@
   <path d="m6 6 12 12" />
 </symbol><symbol id="check" viewBox="0 0 24 24">
   <path d="M20 6 9 17l-5-5" />
-</symbol><symbol id="trash-2" viewBox="0 0 24 24">
+</symbol><symbol id="repeat" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></g></symbol><symbol id="trash-2" viewBox="0 0 24 24">
   <path d="M10 11v6" />
   <path d="M14 11v6" />
   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />

@@ -1,6 +1,6 @@
 # Cadence
 
-Cadence is a local music player. Use **Import link** to paste a video, media page or playlist. Give it a name if you like, then click **Import link** in the dialog. Select a song or press **Play** to load it. Importing a playlist stores references in this browser and leaves the songs on their original hosts.
+Cadence is a local music player. Use **Add music** to paste a video, media page or playlist link, or several links on separate lines to make one playlist. Select a song or press **Play** to load it. Importing stores references in this browser and leaves the songs on their original hosts. The **…** button on a playlist can save its songs as MP3s for offline playback, rename it or delete it. YouTube and Spotify songs are playback only.
 
 ## Run locally
 
@@ -45,11 +45,10 @@ python3 -I -B .agents/skills/extract-audio/scripts/extract_audio.py "video.mov" 
 
 ## YouTube side panel
 
-The desktop layout has three columns and a bottom playback bar. Click **YouTube** beside **Import link** to open the right column. On smaller screens it opens over the playlist. The bottom controls work with both normal audio and the embedded player.
+The desktop layout has three columns and a bottom playback bar. Click **Player** to open the right column. On smaller screens it opens over the playlist. The bottom controls work with both normal audio and the embedded player.
 
 - Paste a YouTube or Spotify link and press the play button. **Saved links** lists YouTube and Spotify references in your library. **Browse YouTube** opens the full site in a separate tab.
 - Use **Add to queue** or **Add to playlist** under the video. Closing the panel stops the embedded player and leaves regular audio alone.
-- **Video to MP3** has its own source selector. Choose **My file** to convert a browser-readable file locally, or **Direct link** for an authorized media file, then click **Download MP3**. This saves a download without adding a copy to the Cadence library. YouTube links only work in the player.
 
 ## Built-in ad filtering
 

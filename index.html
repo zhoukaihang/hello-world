@@ -31,13 +31,12 @@
             type="search"
         /></label>
         <div class="headerActions">
-          <button id="importBtn"><i data-i="link"></i>Import link</button>
           <button
             id="openVideoPanel"
             aria-expanded="false"
             aria-controls="videoPanel"
             aria-label="YouTube"
-            title="YouTube and MP3 tools"
+            title="YouTube and Spotify player"
           >
             <i data-i="youtube"></i><span>Player</span>
           </button>
@@ -185,7 +184,7 @@
             <div class="convertNotice">
               <p role="status" id="convertStatus"></p>
               <button type="button" id="convertWatch" hidden>
-                <i data-i="youtube"></i>Play in YouTube panel
+                <i data-i="youtube"></i>Play in player
               </button>
             </div>
           </div>
@@ -309,42 +308,6 @@
           >Browse YouTube <i data-i="external-link"></i
         ></a>
       </div>
-      <form id="mp3Form">
-        <h3>Video to MP3</h3>
-        <p>
-          Use a file you own or have permission to convert. YouTube playback is
-          online only.
-        </p>
-        <div class="sourceChoice" role="group" aria-label="MP3 source">
-          <button id="useFile" type="button" aria-pressed="true">
-            <i data-i="file-up"></i>My file
-          </button>
-          <button id="useLink" type="button" aria-pressed="false">
-            <i data-i="link"></i>Direct link
-          </button>
-        </div>
-        <div id="filePick">
-          <i data-i="folder-open"></i><span id="fileName">Choose a video</span>
-          <input
-            type="file"
-            accept="video/*,audio/*"
-            id="mp3File"
-            aria-label="Choose a video for MP3 conversion"
-          />
-        </div>
-        <input
-          type="url"
-          id="mp3Link"
-          placeholder="Direct video file URL"
-          aria-label="Direct video file URL"
-          hidden
-          disabled
-        />
-        <button id="downloadMP3" class="primary" type="submit" disabled>
-          <i data-i="download"></i><span>Download MP3</span>
-        </button>
-        <p id="mp3Status" class="panelStatus" role="status"></p>
-      </form>
     </div>
     <footer>
       <div id="current"></div>
@@ -355,6 +318,8 @@
           ><button id="prev" title="Previous"><i data-i="skip-back"></i></button
           ><button id="toggle" title="Play or pause"></button
           ><button id="next" title="Next"><i data-i="skip-forward"></i></button
+          ><button id="repeat" title="Repeat: off" aria-label="Repeat: off">
+            <i data-i="repeat"></i></button
           ><button id="queue" title="Up next"><i data-i="list-end"></i></button>
         </div>
         <div>
